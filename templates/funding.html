@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}Funding · PocketLedger AI{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Student funding aid</h1>
+    <p class="page-subtitle">{{ active_semester.semester_name }} · Pending aid is kept separate from available funds until received.</p>
+  </div>
+</div>
+
+<div class="grid-3" style="margin-bottom:1rem;">
+  <div class="panel" style="margin:0;">
+    <p class="stat-label">Available now</p>
+    <p class="stat-value money {% if dashboard.is_cash_shortfall %}is-shortfall{% endif %}">{{ dashboard.available_funds_sen | rm }}</p>
+  </div>
+  <div class="panel" style="margin:0;">
+    <p class="stat-label">Pending aid</p>
+    <p class="stat-value money">{{ funding.pending_total_sen | rm }}</p>
+    <span class="badge badge-pending">Pending</span>
+  </div>
+  <div class="panel" style="margin:0;">
+    <p class="stat-label">Received aid</p>
+    <p class="stat-value money">{{ funding.received_total_sen | rm }}</p>
+    <span class="badge badge-received">Received</span>
+  </div>
+</div>
+
+<section class="panel" aria-label="Pending funding aid">
+  <h2 class="section-title">Pending ({{ funding.pending|length }})</h2>
+  {% if funding.pending %}
+    <ul class="list-rows">
+      {% for item in funding.pending %}
+        <li class="list-row" style="flex-direction:column; align-items:stretch;">
+          <div style="display:flex; justify-content:space-between; gap:0.5rem; align-items:flex-start;">
+            <div>
+              <strong>{{ item.source_name }}</strong>
+              <span class="badge badge-pending" style="margin-left:0.35rem;">Pending</span>
+              <div class="list-row-meta">{{ item.source_type }}{% if item.expected_date %} · Expected {{ item.display_expected_date }}{% endif %}</div>
+            </div>
+            <strong class="money" style="font-size:1.1rem;">{{ item.display_amount }}</strong>
+          </div>
+          {% if active_semester.status == 'open' %}
+            <details style="margin-top:0.35rem;">
+              <summary>Record payment (full or partial)</summary>
+              <form method="post" action="{{ url_for('funding.receive_entry', funding_id=item.funding_id) }}" class="filter-bar" style="margin-top:0.5rem;">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="request_id" value="{{ receive_tokens[item.funding_id] }}">
+                <div class="field">
+                  <label for="rcv_amt_{{ item.funding_id }}">Amount received (RM)</label>
+                  <input id="rcv_amt_{{ item.funding_id }}" name="received_amount_rm" type="text" inputmode="decimal" required value="{{ item.amount_sen | rm_input }}">
+                </div>
+                <div class="field">
+                  <label for="rcv_date_{{ item.funding_id }}">Date received</label>
+                  <input id="rcv_date_{{ item.funding_id }}" name="received_date" type="date" required value="{{ today_iso }}">
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Record payment</button>
+              </form>
+            </details>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="stat-label">No pending funding entries.</p>
+  {% endif %}
+</section>
+
+<section class="panel" aria-label="Received funding aid">
+  <h2 class="section-title">Received ({{ funding.received|length }})</h2>
+  {% if funding.received %}
+    <ul class="list-rows">
+      {% for item in funding.received %}
+        <li class="list-row">
+          <div>
+            <strong>{{ item.source_name }}</strong>
+            <span class="badge badge-received" style="margin-left:0.35rem;">Received</span>
+            <div class="list-row-meta">{{ item.source_type }} · Received {{ item.display_received_date }}{% if item.parent_funding_id %} · Partial disbursement{% endif %}</div>
+          </div>
+          <strong class="money">{{ item.display_amount }}</strong>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="stat-label">No received aid yet.</p>
+  {% endif %}
+</section>
+
+{% if active_semester.status == 'open' %}
+<section class="panel" aria-label="Add funding aid">
+  <h2 class="section-title">Add funding entry</h2>
+  {% if form_error %}
+    <div class="alert alert-error" role="alert">{{ form_error }}</div>
+  {% endif %}
+  <form method="post" action="{{ url_for('funding.funding_view') }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="request_id" value="{{ request_id }}">
+    <input type="hidden" name="semester_id" value="{{ active_semester.semester_id }}">
+
+    <div class="grid-2">
+      <div class="field {% if field_errors.source_type %}has-error{% endif %}">
+        <label for="source_type">Source type</label>
+        <select id="source_type" name="source_type">
+          {% for st in source_types %}
+            <option value="{{ st }}" {% if form_values.source_type == st %}selected{% endif %}>{{ st }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field {% if field_errors.source_name %}has-error{% endif %}">
+        <label for="source_name">Source name</label>
+        <input id="source_name" name="source_name" type="text" placeholder="e.g. PTPTN Disbursement" required value="{{ form_values.source_name or '' }}">
+        {% if field_errors.source_name %}<p class="field-error">{{ field_errors.source_name }}</p>{% endif %}
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field {% if field_errors.amount_rm %}has-error{% endif %}">
+        <label for="amount_rm">Amount</label>
+        <div class="money-input-wrap">
+          <span class="money-prefix">RM</span>
+          <input id="amount_rm" name="amount_rm" type="text" inputmode="decimal" required value="{{ form_values.amount_rm or '' }}">
+        </div>
+        {% if field_errors.amount_rm %}<p class="field-error">{{ field_errors.amount_rm }}</p>{% endif %}
+      </div>
+      <div class="field">
+        <label for="funding_status">Status</label>
+        <select id="funding_status" name="status">
+          <option value="pending" {% if form_values.status != 'received' %}selected{% endif %}>Pending (not yet received)</option>
+          <option value="received" {% if form_values.status == 'received' %}selected{% endif %}>Received</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field {% if field_errors.expected_date %}has-error{% endif %}">
+        <label for="expected_date">Expected date (optional)</label>
+        <input id="expected_date" name="expected_date" type="date" value="{{ form_values.expected_date or '' }}">
+      </div>
+      <div id="funding_received_date_wrap" class="field {% if field_errors.received_date %}has-error{% endif %}">
+        <label for="received_date">Date received</label>
+        <input id="received_date" name="received_date" type="date" value="{{ form_values.received_date or today_iso }}">
+        {% if field_errors.received_date %}<p class="field-error">{{ field_errors.received_date }}</p>{% endif %}
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Add aid entry</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Scan receipt · PocketLedger AI{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Scan or upload receipt</h1>
+    <p class="page-subtitle">Processes locally with OpenCV, PyMuPDF, and RapidOCR — no internet needed.</p>
+  </div>
+</div>
+
+{% if scan_error %}
+  <div class="alert alert-error" role="alert">
+    <strong>Could not scan file.</strong> {{ scan_error }}
+    <div class="btn-row" style="margin-top:0.65rem;">
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('expenses.manual_entry', semester_id=active_semester.semester_id if active_semester else None) }}">Enter expense manually</a>
+    </div>
+  </div>
+{% endif %}
+
+<section class="panel">
+  <form id="scan-form" method="post" action="{{ url_for('receipts.scan_receipt') }}" enctype="multipart/form-data">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <div class="field">
+      <label for="receipt">Receipt file (JPG, PNG, or PDF up to 5 pages · max 16 MiB)</label>
+      <input id="receipt" type="file" name="receipt" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" capture="environment" required>
+      <p class="field-hint">
+        Your original file stays on this laptop. Scanning creates an editable draft first — spending stays unchanged until you confirm.
+      </p>
+    </div>
+    <div class="btn-row">
+      <button type="submit" class="btn btn-primary">Scan receipt locally</button>
+      <a class="btn btn-secondary" href="{{ url_for('expenses.manual_entry', semester_id=active_semester.semester_id if active_semester else None) }}">No receipt? Enter manually</a>
+    </div>
+  </form>
+</section>
+
+<section class="panel panel-muted">
+  <h2 class="section-title">What happens next</h2>
+  <ol style="margin:0; padding-left:1.2rem; color:var(--fg-muted); font-size:0.925rem;">
+    <li>Exact duplicate files immediately reopen the existing expense or draft without re-running OCR.</li>
+    <li>New receipts are preprocessed locally and extracted into an editable review draft.</li>
+    <li>Check the original image, confirm the category and total, and tap <strong>Save expense</strong>.</li>
+  </ol>
+</section>
+{% endblock %}

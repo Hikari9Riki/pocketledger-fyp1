@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · PocketLedger AI{% endblock %}
+
+{% block content %}
+{% if not dashboard %}
+  <div class="panel empty-state">
+    <h1 class="page-title">Welcome to PocketLedger AI</h1>
+    <p class="page-subtitle" style="max-width:48ch; margin:0.6rem auto 1.25rem;">
+      Track received funding, pending aid, scanned receipts, and spending across a continuous 14-week semester — completely offline on this laptop.
+    </p>
+    <div class="btn-row" style="justify-content:center;">
+      <a class="btn btn-primary" href="{{ url_for('semesters.manage_semesters') }}">Set up semester</a>
+      <form method="post" action="{{ url_for('dashboard.demo_seed') }}" class="inline-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-secondary">Load Week 4 IIUM sample data</button>
+      </form>
+    </div>
+  </div>
+{% else %}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">{{ dashboard.semester.semester_name }}</h1>
+      <p class="page-subtitle">
+        <strong>Budget week {{ dashboard.current_week }} of 14</strong> · {{ dashboard.current_week_info.label }}
+        <span aria-hidden="true">·</span>
+        {{ dashboard.semester.display_start_date }} – {{ dashboard.semester.display_end_date }}
+      </p>
+    </div>
+    {% if semesters|length > 1 %}
+      <form method="get" action="{{ url_for('dashboard.home') }}" class="semester-switcher">
+        <label for="dash-semester" class="sr-only">Select semester</label>
+        <select id="dash-semester" name="semester_id" data-semester-select>
+          {% for s in semesters %}
+            <option value="{{ s.semester_id }}" {% if s.semester_id == dashboard.semester.semester_id %}selected{% endif %}>
+              {{ s.semester_name }}{% if s.status == 'closed' %} (Closed){% endif %}
+            </option>
+          {% endfor %}
+        </select>
+      </form>
+    {% endif %}
+  </div>
+
+  <!-- Primary Cash & Pending Aid Summary -->
+  <section class="panel" aria-label="Available funds summary">
+    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:0.75rem;">
+      <div>
+        <p class="stat-label">Available now (as of {{ dashboard.display_as_of_date }})</p>
+        <p class="available-amount {% if dashboard.is_cash_shortfall %}is-shortfall{% endif %}">
+          {{ dashboard.available_funds_sen | rm }}
+        </p>
+        {% if dashboard.is_cash_shortfall %}
+          <span class="badge badge-error">{{ dashboard.cash_status_label }}</span>
+        {% endif %}
+      </div>
+      <div style="text-align:right;">
+        <p class="stat-label">Pending aid (excluded)</p>
+        <p class="stat-value money">{{ dashboard.pending_aid_sen | rm }}</p>
+        <span class="badge badge-pending">Pending</span>
+      </div>
+    </div>
+
+    <details style="margin-top:0.65rem;">
+      <summary>How available funds is calculated</summary>
+      <div class="table-wrap" style="margin-top:0.4rem;">
+        <table>
+          <tbody>
+            <tr><td>Opening rollover</td><td class="amount-right">{{ dashboard.rollover_sen | rm }}</td></tr>
+            <tr><td>Received aid (through {{ dashboard.display_as_of_date }})</td><td class="amount-right">+{{ dashboard.received_aid_sen | rm }}</td></tr>
+            <tr><td>Confirmed spending (through {{ dashboard.display_as_of_date }})</td><td class="amount-right">-{{ dashboard.actual_expenses_sen | rm }}</td></tr>
+            <tr><th>Available funds</th><th class="amount-right">{{ dashboard.available_funds_sen | rm }}</th></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+
+    <div class="btn-row" style="margin-top:1rem;">
+      <a class="btn btn-primary" href="{{ url_for('receipts.new_scan', semester_id=dashboard.semester.semester_id) }}">Scan receipt</a>
+      <a class="btn btn-secondary" href="{{ url_for('expenses.manual_entry', semester_id=dashboard.semester.semester_id) }}">Add manually</a>
+    </div>
+  </section>
+
+  {% if dashboard.plan_exceeds_received %}
+    <div class="alert alert-warning" role="status">
+      <strong>Plan exceeds received funds.</strong> Your planned budget ({{ dashboard.planned_total_sen | rm }}) is above your current received funds plus rollover ({{ (dashboard.rollover_sen + dashboard.received_aid_sen) | rm }}). Pending aid is excluded until received.
+    </div>
+  {% endif %}
+
+  {% if dashboard.drafts %}
+    <div class="alert alert-info" role="status">
+      <strong>{{ dashboard.drafts|length }} draft receipt{{ 's' if dashboard.drafts|length > 1 else '' }} awaiting review.</strong>
+      Drafts contribute RM0.00 to spending until confirmed.
+      <a href="{{ url_for('receipts.review_receipt', receipt_id=dashboard.drafts[0].receipt_id) }}" style="margin-left:0.4rem;">Resume review</a>
+    </div>
+  {% endif %}
+
+  <!-- Semester Spending vs Plan -->
+  <section class="panel" aria-label="Semester spending summary">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; gap:0.75rem; flex-wrap:wrap;">
+      <h2 class="section-title" style="margin:0;">Semester spending</h2>
+      <a href="{{ url_for('dashboard.budget_view', semester_id=dashboard.semester.semester_id) }}">Open 14-week budget</a>
+    </div>
+    <p style="margin:0.4rem 0 0.15rem; font-size:1.05rem;">
+      <strong class="money">{{ dashboard.actual_expenses_sen | rm }}</strong> of
+      <span class="money">{{ dashboard.planned_total_sen | rm }}</span> planned
+    </p>
+    <p class="stat-label">
+      <strong>Budget remaining:</strong>
+      <span class="money {% if dashboard.is_over_budget %}badge badge-error{% endif %}">
+        {{ dashboard.budget_remaining_sen | rm }}
+      </span>
+      ({{ dashboard.budget_status_label }})
+    </p>
+    {% set total_pct = ((dashboard.actual_expenses_sen / dashboard.planned_total_sen * 100) | round(0) | int) if dashboard.planned_total_sen > 0 else 0 %}
+    <div class="bar-track" role="img" aria-label="Spent {{ dashboard.actual_expenses_sen | rm }} of {{ dashboard.planned_total_sen | rm }}">
+      <div class="bar-fill {% if dashboard.is_over_budget %}is-over{% endif %}" style="width: {{ [total_pct, 100] | min }}%;"></div>
+    </div>
+  </section>
+
+  <!-- Recent Expenses -->
+  <section class="panel" aria-label="Recent confirmed expenses">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:0.4rem;">
+      <h2 class="section-title" style="margin:0;">Recent expenses</h2>
+      <a href="{{ url_for('expenses.list_expenses_view', semester_id=dashboard.semester.semester_id) }}">View all</a>
+    </div>
+    {% if dashboard.recent_expenses %}
+      <ul class="list-rows">
+        {% for e in dashboard.recent_expenses %}
+          <li class="list-row">
+            <a class="list-row-link" href="{{ url_for('expenses.expense_detail', transaction_id=e.transaction_id) }}">
+              <div>
+                <div style="font-weight:600;">{{ e.merchant_name }}</div>
+                <div class="list-row-meta">{{ e.display_date }} · {{ e.category_name }} · {{ 'Receipt' if e.entry_source == 'scan' else 'Manual' }}</div>
+              </div>
+              <div class="amount-right" style="font-weight:650;">{{ e.display_amount }}</div>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="stat-label">No confirmed expenses yet. Scan a receipt or add a stall purchase manually.</p>
+    {% endif %}
+  </section>
+{% endif %}
+{% endblock %}
