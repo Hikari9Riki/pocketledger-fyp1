@@ -17,6 +17,7 @@ from services.money_dates import (
     weekly_plan,
 )
 from services.semesters import get_categories, get_semester
+from services.visuals import build_spending_donut, category_visual
 
 
 def get_semester_dashboard(
@@ -132,7 +133,7 @@ def get_semester_dashboard(
     # Distribute total plan across 14 weeks using exact integer division.
     combined_weekly_plan = [0] * SEMESTER_WEEKS
     categories: list[dict[str, Any]] = []
-    for cat in categories_raw:
+    for idx, cat in enumerate(categories_raw):
         cid = int(cat["category_id"])
         planned_sen = int(cat["planned_sen"])
         spent_sen = cat_spend_map.get(cid, 0)
@@ -156,6 +157,7 @@ def get_semester_dashboard(
                 "weekly_plan_sen": dist,
                 "weekly_average_sen": dist[0] if dist else 0,
                 "pct": pct,
+                "visual": category_visual(cat["category_name"], idx),
             }
         )
 
@@ -214,6 +216,7 @@ def get_semester_dashboard(
             **dict(r),
             "display_date": format_display_date(r["transaction_date"]),
             "display_amount": format_sen_to_rm(r["total_sen"]),
+            "visual": category_visual(r["category_name"]),
         }
         for r in recent_rows
     ]
@@ -264,6 +267,7 @@ def get_semester_dashboard(
         "budget_status_label": format_shortfall_label(budget_remaining_sen, "plan"),
         "plan_exceeds_received": plan_exceeds_received,
         "categories": categories,
+        "donut": build_spending_donut(categories, actual_expenses_sen),
         "weeks": weeks,
         "recent_expenses": recent_expenses,
         "drafts": drafts,

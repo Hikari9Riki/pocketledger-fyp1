@@ -1,34 +1,37 @@
 {% extends "base.html" %}
-{% block title %}Dashboard · PocketLedger AI{% endblock %}
+{% block title %}Home · PocketLedger{% endblock %}
 
 {% block content %}
 {% if not dashboard %}
-  <div class="panel empty-state">
-    <h1 class="page-title">Welcome to PocketLedger AI</h1>
-    <p class="page-subtitle" style="max-width:48ch; margin:0.6rem auto 1.25rem;">
-      Track received funding, pending aid, scanned receipts, and spending across a continuous 14-week semester — completely offline on this laptop.
+  <div class="panel empty-state animate-in" style="margin-top:1.5rem;">
+    <div class="dropzone-icon" style="margin:0 auto 1rem;">
+      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>
+    </div>
+    <h1 class="page-title">PocketLedger</h1>
+    <p class="stat-label" style="max-width:34ch; margin:0.5rem auto 1.25rem;">
+      See what arrived, what you spent, and what is left this semester.
     </p>
     <div class="btn-row" style="justify-content:center;">
-      <a class="btn btn-primary" href="{{ url_for('semesters.manage_semesters') }}">Set up semester</a>
+      <a class="btn btn-primary" href="{{ url_for('semesters.manage_semesters') }}">Start semester</a>
       <form method="post" action="{{ url_for('dashboard.demo_seed') }}" class="inline-form">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-        <button type="submit" class="btn btn-secondary">Load Week 4 IIUM sample data</button>
+        <button type="submit" class="btn btn-secondary">Try sample</button>
       </form>
     </div>
   </div>
 {% else %}
-  <div class="page-header">
+  <div class="page-header animate-in">
     <div>
       <h1 class="page-title">{{ dashboard.semester.semester_name }}</h1>
-      <p class="page-subtitle">
-        <strong>Budget week {{ dashboard.current_week }} of 14</strong> · {{ dashboard.current_week_info.label }}
+      <p class="page-meta">
+        <span>Week {{ dashboard.current_week }}</span>
         <span aria-hidden="true">·</span>
-        {{ dashboard.semester.display_start_date }} – {{ dashboard.semester.display_end_date }}
+        <span>{{ dashboard.current_week_info.label }}</span>
       </p>
     </div>
     {% if semesters|length > 1 %}
       <form method="get" action="{{ url_for('dashboard.home') }}" class="semester-switcher">
-        <label for="dash-semester" class="sr-only">Select semester</label>
+        <label for="dash-semester" class="sr-only">Semester</label>
         <select id="dash-semester" name="semester_id" data-semester-select>
           {% for s in semesters %}
             <option value="{{ s.semester_id }}" {% if s.semester_id == dashboard.semester.semester_id %}selected{% endif %}>
@@ -40,105 +43,164 @@
     {% endif %}
   </div>
 
-  <!-- Primary Cash & Pending Aid Summary -->
-  <section class="panel" aria-label="Available funds summary">
-    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:0.75rem;">
+  <!-- Bento Row: Balance Hero + Spending Donut -->
+  <div class="bento-home">
+    <section class="panel hero-balance animate-in stagger-1" aria-label="Balance">
       <div>
-        <p class="stat-label">Available now (as of {{ dashboard.display_as_of_date }})</p>
-        <p class="available-amount {% if dashboard.is_cash_shortfall %}is-shortfall{% endif %}">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem;">
+          <p class="stat-label">Available now</p>
+          <button type="button" class="icon-pill-btn" data-open-sheet="balance-sheet" aria-label="How available balance is calculated">
+            How it adds up
+          </button>
+        </div>
+        <p class="available-amount money {% if dashboard.is_cash_shortfall %}is-shortfall{% endif %}">
           {{ dashboard.available_funds_sen | rm }}
         </p>
-        {% if dashboard.is_cash_shortfall %}
-          <span class="badge badge-error">{{ dashboard.cash_status_label }}</span>
-        {% endif %}
+        <div class="btn-row" style="gap:0.45rem;">
+          {% if dashboard.is_cash_shortfall %}
+            <span class="badge badge-error">{{ dashboard.cash_status_label }}</span>
+          {% endif %}
+          <a class="badge badge-pending" href="{{ url_for('funding.funding_view', semester_id=dashboard.semester.semester_id) }}">
+            Pending · <span class="money">{{ dashboard.pending_aid_sen | rm }}</span>
+          </a>
+        </div>
       </div>
-      <div style="text-align:right;">
-        <p class="stat-label">Pending aid (excluded)</p>
-        <p class="stat-value money">{{ dashboard.pending_aid_sen | rm }}</p>
-        <span class="badge badge-pending">Pending</span>
+
+      <div>
+        {% set total_pct = ((dashboard.actual_expenses_sen / dashboard.planned_total_sen * 100) | round(0) | int) if dashboard.planned_total_sen > 0 else 0 %}
+        <div style="display:flex; justify-content:space-between; font-size:0.84rem; color:var(--fg-muted);">
+          <span>Plan left</span>
+          <strong class="money" style="color:{% if dashboard.is_over_budget %}var(--error-fg){% else %}var(--fg-body){% endif %};">
+            {{ dashboard.budget_remaining_sen | rm }}
+          </strong>
+        </div>
+        <div class="bar-track" role="img" aria-label="Spent {{ dashboard.actual_expenses_sen | rm }} of {{ dashboard.planned_total_sen | rm }}">
+          <div class="bar-fill {% if dashboard.is_over_budget %}is-over{% endif %}" style="width: {{ [total_pct, 100] | min }}%;"></div>
+        </div>
+        <div class="btn-row" style="margin-top:0.9rem;">
+          <a class="btn btn-primary" style="flex:1;" href="{{ url_for('receipts.new_scan', semester_id=dashboard.semester.semester_id) }}">Scan receipt</a>
+          <a class="btn btn-secondary" style="flex:1;" href="{{ url_for('expenses.manual_entry', semester_id=dashboard.semester.semester_id) }}">Add manually</a>
+        </div>
       </div>
-    </div>
+    </section>
 
-    <details style="margin-top:0.65rem;">
-      <summary>How available funds is calculated</summary>
-      <div class="table-wrap" style="margin-top:0.4rem;">
-        <table>
-          <tbody>
-            <tr><td>Opening rollover</td><td class="amount-right">{{ dashboard.rollover_sen | rm }}</td></tr>
-            <tr><td>Received aid (through {{ dashboard.display_as_of_date }})</td><td class="amount-right">+{{ dashboard.received_aid_sen | rm }}</td></tr>
-            <tr><td>Confirmed spending (through {{ dashboard.display_as_of_date }})</td><td class="amount-right">-{{ dashboard.actual_expenses_sen | rm }}</td></tr>
-            <tr><th>Available funds</th><th class="amount-right">{{ dashboard.available_funds_sen | rm }}</th></tr>
-          </tbody>
-        </table>
+    <!-- Spending Donut Card (v3) -->
+    <section class="panel donut-card-body animate-in stagger-2" aria-label="Spending breakdown">
+      <div class="donut-card-head">
+        <h2 class="section-title">Spending</h2>
+        <a href="{{ url_for('dashboard.budget_view', semester_id=dashboard.semester.semester_id) }}" style="font-size:0.85rem;">Budget →</a>
       </div>
-    </details>
 
-    <div class="btn-row" style="margin-top:1rem;">
-      <a class="btn btn-primary" href="{{ url_for('receipts.new_scan', semester_id=dashboard.semester.semester_id) }}">Scan receipt</a>
-      <a class="btn btn-secondary" href="{{ url_for('expenses.manual_entry', semester_id=dashboard.semester.semester_id) }}">Add manually</a>
-    </div>
-  </section>
+      <div class="donut-wrap">
+        <svg id="spending-donut-svg" class="donut-svg" viewBox="0 0 220 220" role="img"
+             data-default-label="{{ 'No spending yet' if dashboard.donut.is_empty else 'Spent' }}"
+             data-default-amount="{{ dashboard.donut.display_total }}"
+             aria-label="Spending donut chart totalling {{ dashboard.donut.display_total }}">
+          <circle class="donut-track" cx="110" cy="110" r="78"></circle>
+          {% for sl in dashboard.donut.slices %}
+            <circle class="donut-arc"
+                    cx="110" cy="110" r="78"
+                    stroke="{{ sl.color }}"
+                    stroke-dasharray="{{ sl.dash_array }}"
+                    stroke-dashoffset="{{ sl.dash_offset }}"
+                    style="animation-delay: {{ sl.delay_ms }}ms;"
+                    tabindex="0"
+                    role="link"
+                    aria-label="{{ sl.category_name }}: {{ sl.display_spent }} ({{ sl.pct_label }})"
+                    data-idx="{{ sl.index }}"
+                    data-name="{{ sl.short_name }}"
+                    data-amount="{{ sl.display_spent }}"
+                    data-pct="{{ sl.pct_label }}"
+                    data-href="{{ url_for('expenses.list_expenses_view', semester_id=dashboard.semester.semester_id, category_id=sl.category_id) if sl.category_id else url_for('expenses.list_expenses_view', semester_id=dashboard.semester.semester_id) }}">
+            </circle>
+          {% endfor %}
+        </svg>
+        <div class="donut-center">
+          <span id="donut-center-label" class="donut-center-label">{{ 'No spending yet' if dashboard.donut.is_empty else 'Spent' }}</span>
+          <span id="donut-center-amount" class="donut-center-amount money">{{ dashboard.donut.display_total }}</span>
+          <span id="donut-center-sub" class="donut-center-sub"></span>
+        </div>
+      </div>
 
-  {% if dashboard.plan_exceeds_received %}
-    <div class="alert alert-warning" role="status">
-      <strong>Plan exceeds received funds.</strong> Your planned budget ({{ dashboard.planned_total_sen | rm }}) is above your current received funds plus rollover ({{ (dashboard.rollover_sen + dashboard.received_aid_sen) | rm }}). Pending aid is excluded until received.
-    </div>
-  {% endif %}
+      {% if dashboard.donut.slices %}
+        <div class="donut-chips">
+          {% for sl in dashboard.donut.slices %}
+            <a class="donut-chip"
+               style="--chip-color: {{ sl.color }};"
+               data-donut-idx="{{ sl.index }}"
+               href="{{ url_for('expenses.list_expenses_view', semester_id=dashboard.semester.semester_id, category_id=sl.category_id) if sl.category_id else url_for('expenses.list_expenses_view', semester_id=dashboard.semester.semester_id) }}">
+              <span class="chip-dot" style="background: {{ sl.color }};" aria-hidden="true"></span>
+              <span class="chip-text">
+                <span class="chip-name">{{ sl.short_name }}</span>
+                <span class="chip-val"><span class="money">{{ sl.display_spent }}</span> · {{ sl.pct_label }}</span>
+              </span>
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="stat-label" style="text-align:center;">Add a purchase to see your breakdown.</p>
+      {% endif %}
+    </section>
+  </div>
 
   {% if dashboard.drafts %}
-    <div class="alert alert-info" role="status">
-      <strong>{{ dashboard.drafts|length }} draft receipt{{ 's' if dashboard.drafts|length > 1 else '' }} awaiting review.</strong>
-      Drafts contribute RM0.00 to spending until confirmed.
-      <a href="{{ url_for('receipts.review_receipt', receipt_id=dashboard.drafts[0].receipt_id) }}" style="margin-left:0.4rem;">Resume review</a>
+    <div class="alert alert-info animate-in stagger-2" role="status">
+      <span><strong>{{ dashboard.drafts|length }} draft waiting</strong></span>
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('receipts.review_receipt', receipt_id=dashboard.drafts[0].receipt_id) }}">Resume</a>
     </div>
   {% endif %}
 
-  <!-- Semester Spending vs Plan -->
-  <section class="panel" aria-label="Semester spending summary">
-    <div style="display:flex; justify-content:space-between; align-items:baseline; gap:0.75rem; flex-wrap:wrap;">
-      <h2 class="section-title" style="margin:0;">Semester spending</h2>
-      <a href="{{ url_for('dashboard.budget_view', semester_id=dashboard.semester.semester_id) }}">Open 14-week budget</a>
-    </div>
-    <p style="margin:0.4rem 0 0.15rem; font-size:1.05rem;">
-      <strong class="money">{{ dashboard.actual_expenses_sen | rm }}</strong> of
-      <span class="money">{{ dashboard.planned_total_sen | rm }}</span> planned
-    </p>
-    <p class="stat-label">
-      <strong>Budget remaining:</strong>
-      <span class="money {% if dashboard.is_over_budget %}badge badge-error{% endif %}">
-        {{ dashboard.budget_remaining_sen | rm }}
-      </span>
-      ({{ dashboard.budget_status_label }})
-    </p>
-    {% set total_pct = ((dashboard.actual_expenses_sen / dashboard.planned_total_sen * 100) | round(0) | int) if dashboard.planned_total_sen > 0 else 0 %}
-    <div class="bar-track" role="img" aria-label="Spent {{ dashboard.actual_expenses_sen | rm }} of {{ dashboard.planned_total_sen | rm }}">
-      <div class="bar-fill {% if dashboard.is_over_budget %}is-over{% endif %}" style="width: {{ [total_pct, 100] | min }}%;"></div>
-    </div>
-  </section>
-
-  <!-- Recent Expenses -->
-  <section class="panel" aria-label="Recent confirmed expenses">
-    <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:0.4rem;">
-      <h2 class="section-title" style="margin:0;">Recent expenses</h2>
-      <a href="{{ url_for('expenses.list_expenses_view', semester_id=dashboard.semester.semester_id) }}">View all</a>
+  <!-- Recent Confirmed Expenses -->
+  <section class="panel animate-in stagger-3" aria-label="Recent expenses">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
+      <h2 class="section-title">Recent</h2>
+      <a href="{{ url_for('expenses.list_expenses_view', semester_id=dashboard.semester.semester_id) }}" style="font-size:0.85rem;">See all</a>
     </div>
     {% if dashboard.recent_expenses %}
       <ul class="list-rows">
         {% for e in dashboard.recent_expenses %}
           <li class="list-row">
             <a class="list-row-link" href="{{ url_for('expenses.expense_detail', transaction_id=e.transaction_id) }}">
-              <div>
-                <div style="font-weight:600;">{{ e.merchant_name }}</div>
-                <div class="list-row-meta">{{ e.display_date }} · {{ e.category_name }} · {{ 'Receipt' if e.entry_source == 'scan' else 'Manual' }}</div>
+              <span class="cat-badge" style="background:{{ e.visual.tint }}; color:{{ e.visual.color }};" aria-hidden="true">
+                {{ e.visual.icon_svg | safe }}
+              </span>
+              <div class="list-row-body">
+                <div class="list-row-title">{{ e.merchant_name }}</div>
+                <div class="list-row-meta">{{ e.display_date }} · {{ e.visual.short_name }}</div>
               </div>
-              <div class="amount-right" style="font-weight:650;">{{ e.display_amount }}</div>
+              <div class="amount-right money" style="font-weight:700;">{{ e.display_amount }}</div>
             </a>
           </li>
         {% endfor %}
       </ul>
     {% else %}
-      <p class="stat-label">No confirmed expenses yet. Scan a receipt or add a stall purchase manually.</p>
+      <p class="stat-label" style="padding:0.75rem 0;">No purchases yet.</p>
     {% endif %}
   </section>
+
+  <!-- Balance Calculation Bottom Sheet -->
+  <div id="balance-sheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="balance-sheet-title">
+    <div class="sheet-card">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+        <h2 id="balance-sheet-title" class="section-title">How it adds up</h2>
+        <button type="button" class="btn btn-secondary btn-sm" data-close-sheet>Close</button>
+      </div>
+      <table>
+        <tbody>
+          <tr><td>Opening balance</td><td class="amount-right money">{{ dashboard.rollover_sen | rm }}</td></tr>
+          <tr><td>Received aid</td><td class="amount-right money">+{{ dashboard.received_aid_sen | rm }}</td></tr>
+          <tr><td>Spent</td><td class="amount-right money">-{{ dashboard.actual_expenses_sen | rm }}</td></tr>
+          <tr><th>Available now</th><th class="amount-right money">{{ dashboard.available_funds_sen | rm }}</th></tr>
+        </tbody>
+      </table>
+      {% if dashboard.plan_exceeds_received %}
+        <div class="alert alert-warning" style="margin-top:0.85rem; margin-bottom:0;">
+          Your plan (<span class="money">{{ dashboard.planned_total_sen | rm }}</span>) is higher than received money (<span class="money">{{ (dashboard.rollover_sen + dashboard.received_aid_sen) | rm }}</span>).
+        </div>
+      {% endif %}
+      <p class="field-hint" style="margin-top:0.75rem;">Pending aid (<span class="money">{{ dashboard.pending_aid_sen | rm }}</span>) counts once received.</p>
+    </div>
+  </div>
 {% endif %}
 {% endblock %}

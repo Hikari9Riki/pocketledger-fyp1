@@ -1,39 +1,34 @@
 {% extends "base.html" %}
-{% block title %}Semesters & allocations · PocketLedger AI{% endblock %}
+{% block title %}Semesters · PocketLedger{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="page-header animate-in">
   <div>
-    <h1 class="page-title">Semesters &amp; allocations</h1>
-    <p class="page-subtitle">Each semester spans exactly 14 continuous weeks (98 calendar days), including holidays and breaks.</p>
+    <h1 class="page-title">Semesters</h1>
+    <p class="page-meta">14 weeks · includes breaks</p>
   </div>
 </div>
 
 {% if form_error %}
-  <div class="alert alert-error" role="alert">{{ form_error }}</div>
+  <div class="alert alert-error animate-in" role="alert">{{ form_error }}</div>
 {% endif %}
 
 {% if active_semester %}
-  <section class="panel" aria-label="Category allocations">
-    <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; align-items:baseline;">
-      <h2 class="section-title" style="margin:0;">{{ active_semester.semester_name }} categories</h2>
+  <section class="panel animate-in stagger-1" aria-label="Category limits">
+    <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; align-items:center; margin-bottom:0.5rem;">
+      <h2 class="section-title">{{ active_semester.semester_name }}</h2>
       <span class="badge {% if active_semester.status == 'open' %}badge-received{% else %}badge-neutral{% endif %}">
-        {{ 'Open' if active_semester.status == 'open' else 'Closed · Read-only' }}
+        {{ 'Open' if active_semester.status == 'open' else 'Closed' }}
       </span>
     </div>
-    <p class="field-hint">
-      {{ active_semester.display_start_date }} – {{ active_semester.display_end_date }} · Opening rollover: <strong class="money">{{ active_semester.rollover_sen | rm }}</strong>
+    <p class="field-hint" style="margin-bottom:0.75rem;">
+      {{ active_semester.display_start_date }} – {{ active_semester.display_end_date }} · Opening <strong class="money">{{ active_semester.rollover_sen | rm }}</strong>
     </p>
     <form method="post" action="{{ url_for('semesters.semester_categories', semester_id=active_semester.semester_id) }}">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <div class="table-wrap">
         <table>
-          <thead>
-            <tr>
-              <th>Category</th>
-              <th class="amount-right">14-week plan (RM)</th>
-            </tr>
-          </thead>
+          <thead><tr><th>Category</th><th class="amount-right">Limit (RM)</th></tr></thead>
           <tbody id="category-rows">
             {% for cat in categories %}
               <tr>
@@ -59,81 +54,80 @@
       {% if active_semester.status == 'open' %}
         <div class="btn-row" style="margin-top:0.85rem;">
           <button type="button" id="add-category-btn" class="btn btn-secondary btn-sm">+ Add category</button>
-          <button type="submit" class="btn btn-primary">Save allocations</button>
+          <button type="submit" class="btn btn-primary">Save limits</button>
         </div>
       {% endif %}
     </form>
   </section>
 
   {% if active_semester.status == 'open' and close_preview %}
-    <section class="panel" aria-label="Close semester and rollover">
-      <h2 class="section-title">Close semester &amp; roll over balance</h2>
-      <p class="field-hint">
-        Current balance: <strong class="money">{{ close_preview.final_available_sen | rm }}</strong>.
+    <section class="panel animate-in stagger-2" aria-label="Close term">
+      <h2 class="section-title" style="margin-bottom:0.4rem;">Close term</h2>
+      <p class="field-hint" style="margin-bottom:0.75rem;">
+        Balance <strong class="money">{{ close_preview.final_available_sen | rm }}</strong>
         {% if close_preview.shortfall_sen > 0 %}
-          <span class="badge badge-error">{{ close_preview.shortfall_sen | rm }} shortfall (not carried over)</span>
+          · <span class="badge badge-error">{{ close_preview.shortfall_sen | rm }} short</span>
         {% else %}
-          Positive funds (<strong class="money">{{ close_preview.carry_forward_sen | rm }}</strong>) carry forward once into the next semester.
+          · rolls over once.
         {% endif %}
-        Pending aid (<span class="money">{{ close_preview.pending_aid_sen | rm }}</span>) stays separate and is not rolled over.
       </p>
       <form method="post" action="{{ url_for('semesters.close_term', semester_id=active_semester.semester_id) }}"
-            data-confirm="Close {{ active_semester.semester_name }} and create the next semester? This term will become read-only.">
+            data-confirm="Close {{ active_semester.semester_name }} and start the next term?">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="request_id" value="{{ request_id }}">
         <div class="grid-2">
           <div class="field">
-            <label for="successor_name">Next semester name</label>
-            <input id="successor_name" name="successor_name" type="text" required placeholder="e.g. Semester 2 2026/2027">
+            <label for="successor_name">Next semester</label>
+            <input id="successor_name" name="successor_name" type="text" required placeholder="Semester 2 2026/2027">
           </div>
           <div class="field">
-            <label for="successor_start_date">Next semester start date</label>
+            <label for="successor_start_date">Start date</label>
             <input id="successor_start_date" name="successor_start_date" type="date" required value="{{ next_start_default }}">
           </div>
         </div>
-        <button type="submit" class="btn btn-secondary">Close semester</button>
+        <button type="submit" class="btn btn-secondary">Close term</button>
       </form>
     </section>
   {% endif %}
 {% endif %}
 
-<section class="panel" aria-label="Create new semester">
-  <h2 class="section-title">Create a new semester</h2>
+<section class="panel animate-in stagger-3" aria-label="New semester">
+  <h2 class="section-title" style="margin-bottom:0.65rem;">New semester</h2>
   <form method="post" action="{{ url_for('semesters.manage_semesters') }}">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
     <div class="grid-3">
       <div class="field {% if field_errors.semester_name %}has-error{% endif %}">
-        <label for="semester_name">Semester name</label>
+        <label for="semester_name">Name</label>
         <input id="semester_name" name="semester_name" type="text" required placeholder="Semester 1 2026/2027" value="{{ form_values.semester_name or '' }}">
         {% if field_errors.semester_name %}<p class="field-error">{{ field_errors.semester_name }}</p>{% endif %}
       </div>
       <div class="field {% if field_errors.start_date %}has-error{% endif %}">
-        <label for="start_date">Start date (end = +97 days)</label>
+        <label for="start_date">Start date</label>
         <input id="start_date" name="start_date" type="date" required value="{{ form_values.start_date or '2026-10-05' }}">
         {% if field_errors.start_date %}<p class="field-error">{{ field_errors.start_date }}</p>{% endif %}
       </div>
       <div class="field {% if field_errors.rollover_rm %}has-error{% endif %}">
-        <label for="rollover_rm">Opening rollover (RM)</label>
+        <label for="rollover_rm">Opening (RM)</label>
         <input id="rollover_rm" name="rollover_rm" type="text" inputmode="decimal" value="{{ form_values.rollover_rm or '0.00' }}">
         {% if field_errors.rollover_rm %}<p class="field-error">{{ field_errors.rollover_rm }}</p>{% endif %}
       </div>
     </div>
-    <button type="submit" class="btn btn-primary">Create 14-week semester</button>
+    <button type="submit" class="btn btn-primary">Create semester</button>
   </form>
 </section>
 
 {% if semesters %}
-  <section class="panel" aria-label="All semesters">
-    <h2 class="section-title">All semesters</h2>
+  <section class="panel animate-in stagger-3" aria-label="All semesters">
+    <h2 class="section-title" style="margin-bottom:0.35rem;">All semesters</h2>
     <ul class="list-rows">
       {% for s in semesters %}
         <li class="list-row">
           <div>
             <strong>{{ s.semester_name }}</strong>
             <span class="badge {% if s.status == 'open' %}badge-received{% else %}badge-neutral{% endif %}" style="margin-left:0.3rem;">
-              {{ 'Open' if s.status == 'open' else 'Closed · Read-only' }}
+              {{ 'Open' if s.status == 'open' else 'Closed' }}
             </span>
-            <div class="list-row-meta">{{ s.display_start_date }} – {{ s.display_end_date }} · Opening rollover {{ s.rollover_sen | rm }}</div>
+            <div class="list-row-meta">{{ s.display_start_date }} – {{ s.display_end_date }}</div>
           </div>
           <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard.home', semester_id=s.semester_id) }}">Open</a>
         </li>

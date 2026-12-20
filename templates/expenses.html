@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Expenses · PocketLedger AI{% endblock %}
+{% block title %}Expenses · PocketLedger{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="page-header animate-in">
   <div>
     <h1 class="page-title">Expenses</h1>
-    <p class="page-subtitle">{{ active_semester.semester_name }} · {{ active_semester.display_start_date }} – {{ active_semester.display_end_date }}</p>
+    <p class="page-meta">{{ active_semester.semester_name }} · <strong class="money">{{ filtered_total_sen | rm }}</strong></p>
   </div>
   <div class="btn-row">
     <a class="btn btn-primary btn-sm" href="{{ url_for('receipts.new_scan', semester_id=active_semester.semester_id) }}">Scan receipt</a>
@@ -14,17 +14,23 @@
 </div>
 
 {% if drafts %}
-  <section class="panel" style="border-color:var(--pending-fg);" aria-label="Unconfirmed drafts">
-    <h2 class="section-title">Drafts awaiting review <span class="badge badge-draft">Draft · RM0.00 counted</span></h2>
+  <section class="panel animate-in stagger-1" style="border-color:var(--pending-fg);" aria-label="Drafts">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
+      <h2 class="section-title">Drafts</h2>
+      <span class="badge badge-draft">{{ drafts|length }} waiting</span>
+    </div>
     <ul class="list-rows">
       {% for d in drafts %}
         <li class="list-row">
           <a class="list-row-link" href="{{ url_for('receipts.review_receipt', receipt_id=d.receipt_id) }}">
-            <div>
-              <div style="font-weight:600;">{{ d.merchant_name }}</div>
+            <span class="cat-badge" style="background:var(--pending-bg); color:var(--pending-fg);" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h14v16l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L5 20z"/></svg>
+            </span>
+            <div class="list-row-body">
+              <div class="list-row-title">{{ d.merchant_name }}</div>
               <div class="list-row-meta">{{ d.original_filename }} · Draft</div>
             </div>
-            <div class="amount-right" style="font-weight:600;">{{ d.display_total }}</div>
+            <div class="amount-right money" style="font-weight:650;">{{ d.display_total }}</div>
           </a>
         </li>
       {% endfor %}
@@ -32,68 +38,60 @@
   </section>
 {% endif %}
 
-<section class="panel">
-  <form method="get" action="{{ url_for('expenses.list_expenses_view') }}" class="filter-bar">
-    <input type="hidden" name="semester_id" value="{{ active_semester.semester_id }}">
-    <div class="field">
-      <label for="filter_week">Budget week</label>
-      <select id="filter_week" name="week">
-        <option value="">All 14 weeks</option>
-        {% for w in weeks %}
-          <option value="{{ w.week }}" {% if filter_week == w.week %}selected{% endif %}>
-            Week {{ w.week }} ({{ w.label }})
-          </option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="field">
-      <label for="filter_cat">Category</label>
-      <select id="filter_cat" name="category_id">
-        <option value="">All categories</option>
-        {% for cat in categories %}
-          <option value="{{ cat.category_id }}" {% if filter_category_id == cat.category_id %}selected{% endif %}>
-            {{ cat.category_name }}
-          </option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="btn-row">
-      <button type="submit" class="btn btn-primary btn-sm">Filter</button>
-      {% if filter_week or filter_category_id %}
-        <a class="btn btn-secondary btn-sm" href="{{ url_for('expenses.list_expenses_view', semester_id=active_semester.semester_id) }}">Clear</a>
-      {% endif %}
-    </div>
-  </form>
-</section>
+<!-- Horizontal Snap-Scroll Category Pills -->
+<div class="snap-strip animate-in stagger-1" role="navigation" aria-label="Filter by category">
+  <a class="snap-pill {% if not filter_category_id %}is-active{% endif %}"
+     href="{{ url_for('expenses.list_expenses_view', semester_id=active_semester.semester_id, week=filter_week or None) }}">
+    All
+  </a>
+  {% for cat in categories %}
+    <a class="snap-pill {% if filter_category_id == cat.category_id %}is-active{% endif %}"
+       href="{{ url_for('expenses.list_expenses_view', semester_id=active_semester.semester_id, category_id=cat.category_id, week=filter_week or None) }}">
+      {{ cat.category_name }}
+    </a>
+  {% endfor %}
+</div>
 
-<section class="panel" aria-label="Confirmed expense history">
-  <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:0.5rem;">
-    <h2 class="section-title" style="margin:0;">Confirmed expenses ({{ expenses|length }})</h2>
-    <strong class="money">{{ filtered_total_sen | rm }}</strong>
-  </div>
+<!-- Horizontal Snap-Scroll Week Pills -->
+<div class="snap-strip animate-in stagger-2" role="navigation" aria-label="Filter by budget week">
+  <a class="snap-pill {% if not filter_week %}is-active{% endif %}"
+     href="{{ url_for('expenses.list_expenses_view', semester_id=active_semester.semester_id, category_id=filter_category_id or None) }}">
+    All weeks
+  </a>
+  {% for w in weeks %}
+    <a class="snap-pill {% if filter_week == w.week %}is-active{% endif %}"
+       title="{{ w.label }}"
+       href="{{ url_for('expenses.list_expenses_view', semester_id=active_semester.semester_id, week=w.week, category_id=filter_category_id or None) }}">
+      W{{ w.week }}
+    </a>
+  {% endfor %}
+</div>
+
+<section class="panel animate-in stagger-3" aria-label="Expense history">
   {% if expenses %}
     <ul class="list-rows">
       {% for e in expenses %}
         <li class="list-row">
           <a class="list-row-link" href="{{ url_for('expenses.expense_detail', transaction_id=e.transaction_id) }}">
-            <div>
-              <div style="font-weight:600;">{{ e.merchant_name }}</div>
+            <span class="cat-badge" style="background:{{ e.visual.tint }}; color:{{ e.visual.color }};" aria-hidden="true">
+              {{ e.visual.icon_svg | safe }}
+            </span>
+            <div class="list-row-body">
+              <div class="list-row-title">{{ e.merchant_name }}</div>
               <div class="list-row-meta">
-                {{ e.display_date }} (Week {{ e.week_number }}) · {{ e.category_name }} · {{ 'Receipt' if e.entry_source == 'scan' else 'Manual' }}
-                {% if e.transaction_time %} · {{ e.transaction_time }}{% endif %}
-                {% if e.invoice_id %} · Ref: {{ e.invoice_id }}{% endif %}
+                {{ e.display_date }} · W{{ e.week_number }} · {{ 'Receipt' if e.entry_source == 'scan' else 'Manual' }}
               </div>
             </div>
-            <div class="amount-right" style="font-weight:650;">{{ e.display_amount }}</div>
+            <div class="amount-right money" style="font-weight:700;">{{ e.display_amount }}</div>
           </a>
         </li>
       {% endfor %}
     </ul>
   {% else %}
     <div class="empty-state">
-      <p class="stat-label">No matching confirmed expenses found.</p>
+      <p class="stat-label">No purchases match these filters.</p>
       {% if filter_week or filter_category_id %}
-        <a class="btn btn-secondary btn-sm" href="{{ url_for('expenses.list_expenses_view', semester_id=active_semester.semester_id) }}">Clear filters</a>
+        <a class="btn btn-secondary btn-sm" style="margin-top:0.5rem;" href="{{ url_for('expenses.list_expenses_view', semester_id=active_semester.semester_id) }}">Clear filters</a>
       {% endif %}
     </div>
   {% endif %}

@@ -1,46 +1,39 @@
 {% extends "base.html" %}
-{% block title %}Scan receipt · PocketLedger AI{% endblock %}
+{% block title %}Scan receipt · PocketLedger{% endblock %}
 
 {% block content %}
-<div class="page-header">
-  <div>
-    <h1 class="page-title">Scan or upload receipt</h1>
-    <p class="page-subtitle">Processes locally with OpenCV, PyMuPDF, and RapidOCR — no internet needed.</p>
-  </div>
+<div class="page-header animate-in">
+  <h1 class="page-title">Scan receipt</h1>
+  <a class="btn btn-secondary btn-sm" href="{{ url_for('expenses.manual_entry', semester_id=active_semester.semester_id if active_semester else None) }}">Enter manually</a>
 </div>
 
 {% if scan_error %}
-  <div class="alert alert-error" role="alert">
-    <strong>Could not scan file.</strong> {{ scan_error }}
-    <div class="btn-row" style="margin-top:0.65rem;">
-      <a class="btn btn-secondary btn-sm" href="{{ url_for('expenses.manual_entry', semester_id=active_semester.semester_id if active_semester else None) }}">Enter expense manually</a>
-    </div>
+  <div class="alert alert-error animate-in" role="alert">
+    <span>{{ scan_error }}</span>
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('expenses.manual_entry', semester_id=active_semester.semester_id if active_semester else None) }}">Enter manually</a>
   </div>
 {% endif %}
 
-<section class="panel">
+<section class="panel animate-in stagger-1">
   <form id="scan-form" method="post" action="{{ url_for('receipts.scan_receipt') }}" enctype="multipart/form-data">
     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-    <div class="field">
-      <label for="receipt">Receipt file (JPG, PNG, or PDF up to 5 pages · max 16 MiB)</label>
-      <input id="receipt" type="file" name="receipt" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" capture="environment" required>
-      <p class="field-hint">
-        Your original file stays on this laptop. Scanning creates an editable draft first — spending stays unchanged until you confirm.
-      </p>
+    <label for="receipt" id="scan-dropzone" class="dropzone">
+      <span class="dropzone-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      </span>
+      <strong id="scan-file-label" style="font-size:1.02rem; color:var(--fg-body);">Tap to take photo or choose file</strong>
+      <span class="field-hint" style="margin:0;">JPG, PNG or PDF · up to 5 pages</span>
+      <input id="receipt" type="file" name="receipt" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" capture="environment" required class="sr-only">
+    </label>
+
+    <div id="scan-stage" hidden style="margin-bottom:0.9rem;">
+      <div class="scan-shimmer" aria-hidden="true"></div>
+      <p class="field-hint" style="text-align:center; font-weight:600;">Reading receipt…</p>
     </div>
+
     <div class="btn-row">
-      <button type="submit" class="btn btn-primary">Scan receipt locally</button>
-      <a class="btn btn-secondary" href="{{ url_for('expenses.manual_entry', semester_id=active_semester.semester_id if active_semester else None) }}">No receipt? Enter manually</a>
+      <button type="submit" class="btn btn-primary btn-block">Scan receipt</button>
     </div>
   </form>
-</section>
-
-<section class="panel panel-muted">
-  <h2 class="section-title">What happens next</h2>
-  <ol style="margin:0; padding-left:1.2rem; color:var(--fg-muted); font-size:0.925rem;">
-    <li>Exact duplicate files immediately reopen the existing expense or draft without re-running OCR.</li>
-    <li>New receipts are preprocessed locally and extracted into an editable review draft.</li>
-    <li>Check the original image, confirm the category and total, and tap <strong>Save expense</strong>.</li>
-  </ol>
 </section>
 {% endblock %}

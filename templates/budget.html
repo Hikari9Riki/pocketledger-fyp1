@@ -1,30 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Semester budget · PocketLedger AI{% endblock %}
+{% block title %}Budget · PocketLedger{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="page-header animate-in">
   <div>
-    <h1 class="page-title">Semester budget</h1>
-    <p class="page-subtitle">
-      {{ dashboard.semester.semester_name }} · 14 continuous weeks including holidays ({{ dashboard.semester.display_start_date }} – {{ dashboard.semester.display_end_date }})
-    </p>
+    <h1 class="page-title">Budget</h1>
+    <p class="page-meta">14 weeks · {{ dashboard.semester.display_start_date }} – {{ dashboard.semester.display_end_date }}</p>
   </div>
-  <div class="btn-row">
-    <a class="btn btn-secondary btn-sm" href="{{ url_for('semesters.semester_categories', semester_id=dashboard.semester.semester_id) }}">Edit allocations &amp; close term</a>
-  </div>
+  <a class="btn btn-secondary btn-sm" href="{{ url_for('semesters.semester_categories', semester_id=dashboard.semester.semester_id) }}">Edit limits</a>
 </div>
 
-<div class="grid-3" style="margin-bottom:1rem;">
+<div class="grid-3 animate-in stagger-1" style="margin-bottom:1rem;">
   <div class="panel" style="margin:0;">
-    <p class="stat-label">Term spent</p>
+    <p class="stat-label">Spent</p>
     <p class="stat-value money">{{ dashboard.actual_expenses_sen | rm }}</p>
   </div>
   <div class="panel" style="margin:0;">
-    <p class="stat-label">Planned budget</p>
+    <p class="stat-label">Planned</p>
     <p class="stat-value money">{{ dashboard.planned_total_sen | rm }}</p>
   </div>
   <div class="panel" style="margin:0;">
-    <p class="stat-label">Budget remaining</p>
+    <p class="stat-label">Left</p>
     <p class="stat-value money {% if dashboard.is_over_budget %}is-shortfall{% endif %}">{{ dashboard.budget_remaining_sen | rm }}</p>
     {% if dashboard.is_over_budget %}
       <span class="badge badge-error">{{ dashboard.budget_status_label }}</span>
@@ -32,14 +28,26 @@
   </div>
 </div>
 
-<!-- 14-Week Chart + Accessible Data Table -->
-<section class="panel" aria-label="14-week spending comparison">
-  <h2 class="section-title">14-week plan vs actual</h2>
-  <div class="week-chart" role="img" aria-label="Bar chart comparing planned and actual spending across 14 budget weeks">
+<!-- Horizontal Snap-Scroll 14-Week Pill Strip (Phone-friendly) -->
+<div class="snap-strip animate-in stagger-1" role="navigation" aria-label="Jump to budget week">
+  {% for w in dashboard.weeks %}
+    <a class="snap-pill {% if w.week == dashboard.current_week %}is-active{% endif %}"
+       href="{{ url_for('expenses.list_expenses_view', semester_id=dashboard.semester.semester_id, week=w.week) }}"
+       title="{{ w.label }}">
+      <span>W{{ w.week }}</span>
+      <span class="money" style="opacity:0.85;">{{ w.actual_sen | rm }}</span>
+    </a>
+  {% endfor %}
+</div>
+
+<!-- Desktop 14-Week Chart + Accessible Table -->
+<section class="panel week-chart-desktop animate-in stagger-2" aria-label="14-week chart">
+  <h2 class="section-title">14-week overview</h2>
+  <div class="week-chart" role="img" aria-label="Planned vs actual spending across 14 budget weeks">
     {% for w in dashboard.weeks %}
       <a class="week-bar-col {% if w.week == dashboard.current_week %}is-current{% endif %}"
          href="{{ url_for('expenses.list_expenses_view', semester_id=dashboard.semester.semester_id, week=w.week) }}"
-         title="Week {{ w.week }} ({{ w.label }}): Planned {{ w.planned_sen | rm }}, Actual {{ w.actual_sen | rm }}">
+         title="Week {{ w.week }} ({{ w.label }}): {{ w.actual_sen | rm }} of {{ w.planned_sen | rm }}">
         <div class="week-bar-pair">
           <div class="w-planned" style="height: {{ w.planned_pct }}%;"></div>
           <div class="w-actual {% if w.is_over_plan %}is-over{% endif %}" style="height: {{ w.actual_pct }}%;"></div>
@@ -50,40 +58,29 @@
   </div>
   <div class="chart-legend">
     <span><span class="legend-swatch legend-planned"></span>Planned</span>
-    <span><span class="legend-swatch legend-actual"></span>Actual</span>
+    <span><span class="legend-swatch legend-actual"></span>Spent</span>
     <span><span class="legend-swatch legend-over"></span>Over plan</span>
   </div>
 
-  <details style="margin-top:0.85rem;">
-    <summary>Show 14-week table values</summary>
-    <div class="table-wrap" style="margin-top:0.5rem;">
+  <details style="margin-top:0.75rem;">
+    <summary>Weekly table</summary>
+    <div class="table-wrap" style="margin-top:0.45rem;">
       <table>
         <thead>
-          <tr>
-            <th>Budget week</th>
-            <th>Dates</th>
-            <th class="amount-right">Planned</th>
-            <th class="amount-right">Actual</th>
-            <th class="amount-right">Status</th>
-          </tr>
+          <tr><th>Week</th><th>Dates</th><th class="amount-right">Planned</th><th class="amount-right">Spent</th><th class="amount-right">Left</th></tr>
         </thead>
         <tbody>
           {% for w in dashboard.weeks %}
             <tr>
-              <td>
-                <a href="{{ url_for('expenses.list_expenses_view', semester_id=dashboard.semester.semester_id, week=w.week) }}">
-                  Week {{ w.week }}
-                </a>
-                {% if w.week == dashboard.current_week %}<span class="badge badge-neutral">Selected</span>{% endif %}
-              </td>
+              <td><a href="{{ url_for('expenses.list_expenses_view', semester_id=dashboard.semester.semester_id, week=w.week) }}">W{{ w.week }}</a></td>
               <td>{{ w.label }}</td>
-              <td class="amount-right">{{ w.planned_sen | rm }}</td>
-              <td class="amount-right">{{ w.actual_sen | rm }}</td>
+              <td class="amount-right money">{{ w.planned_sen | rm }}</td>
+              <td class="amount-right money">{{ w.actual_sen | rm }}</td>
               <td class="amount-right">
                 {% if w.is_over_plan %}
                   <span class="badge badge-error">{{ w.status_label }}</span>
                 {% else %}
-                  {{ w.remaining_sen | rm }} left
+                  <span class="money">{{ w.remaining_sen | rm }}</span>
                 {% endif %}
               </td>
             </tr>
@@ -94,29 +91,32 @@
   </details>
 </section>
 
-<!-- Category Breakdown -->
-<section class="panel" aria-label="Category budget breakdown">
-  <h2 class="section-title">Categories</h2>
-  <ul class="list-rows">
-    {% for cat in dashboard.categories %}
-      <li class="list-row" style="flex-direction:column; align-items:stretch;">
-        <div style="display:flex; justify-content:space-between; gap:0.5rem; flex-wrap:wrap; align-items:baseline;">
-          <strong>{{ cat.category_name }}</strong>
-          <a href="{{ url_for('expenses.list_expenses_view', semester_id=dashboard.semester.semester_id, category_id=cat.category_id) }}">View expenses</a>
+<!-- Category Limit Cards -->
+<div class="cat-grid animate-in stagger-3">
+  {% for cat in dashboard.categories %}
+    <a class="panel" href="{{ url_for('expenses.list_expenses_view', semester_id=dashboard.semester.semester_id, category_id=cat.category_id) }}"
+       style="margin:0; display:block; color:inherit; text-decoration:none;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:0.65rem;">
+        <div style="display:flex; align-items:center; gap:0.65rem; min-width:0;">
+          <span class="cat-badge" style="background:{{ cat.visual.tint }}; color:{{ cat.visual.color }};" aria-hidden="true">
+            {{ cat.visual.icon_svg | safe }}
+          </span>
+          <strong style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ cat.category_name }}</strong>
         </div>
-        <div class="list-row-meta">
-          <span class="money">{{ cat.display_spent }}</span> of <span class="money">{{ cat.display_planned }}</span>
-          · {% if cat.is_over_plan %}
-            <span class="badge badge-error">{{ cat.status_label }}</span>
-          {% else %}
-            <strong class="money">{{ cat.display_remaining }}</strong> left
-          {% endif %}
-        </div>
-        <div class="bar-track" role="img" aria-label="{{ cat.category_name }}: {{ cat.display_spent }} of {{ cat.display_planned }}">
-          <div class="bar-fill {% if cat.is_over_plan %}is-over{% endif %}" style="width: {{ cat.pct }}%;"></div>
-        </div>
-      </li>
-    {% endfor %}
-  </ul>
-</section>
+        {% if cat.is_over_plan %}
+          <span class="badge badge-error">{{ cat.status_label }}</span>
+        {% else %}
+          <strong class="money" style="font-size:0.9rem;">{{ cat.display_remaining }} left</strong>
+        {% endif %}
+      </div>
+      <div class="bar-track" style="margin-top:0.7rem;" role="img" aria-label="{{ cat.category_name }}: {{ cat.display_spent }} of {{ cat.display_planned }}">
+        <div class="bar-fill {% if cat.is_over_plan %}is-over{% endif %}" style="width:{{ cat.pct }}%; background:{% if cat.is_over_plan %}var(--error-fg){% else %}{{ cat.visual.color }}{% endif %};"></div>
+      </div>
+      <div class="list-row-meta" style="display:flex; justify-content:space-between;">
+        <span><span class="money">{{ cat.display_spent }}</span> spent</span>
+        <span><span class="money">{{ cat.display_planned }}</span> limit</span>
+      </div>
+    </a>
+  {% endfor %}
+</div>
 {% endblock %}

@@ -225,13 +225,13 @@ def audit_receipt_draft(
         if valid_items and total_sen is not None:
             diff_sen = int(total_sen) - expected_total_sen
             field_warnings["items"] = (
-                f"Items + adjustments total RM{expected_total_sen / 100:,.2f}, "
-                f"but receipt total is RM{int(total_sen) / 100:,.2f} "
-                f"(difference RM{abs(diff_sen) / 100:,.2f}). Adjust rows or confirm a discrepancy reason."
+                f"Items total RM{expected_total_sen / 100:,.2f}, "
+                f"receipt shows RM{int(total_sen) / 100:,.2f} "
+                f"(RM{abs(diff_sen) / 100:,.2f} difference)."
             )
         elif not valid_items:
             field_warnings["items"] = (
-                "No itemized lines were read. Add item rows or confirm the total-only entry checkbox."
+                "No item lines read — add items or tick total-only below."
             )
 
     cash_paid = summary.get("cash_paid_sen")
@@ -247,7 +247,7 @@ def audit_receipt_draft(
         flags.append("blur")
         field_warnings.setdefault(
             "general",
-            f"Image appears blurred (sharpness {blur_score:.1f}). You can retake the photo, compare with the original, or enter values manually.",
+            "Photo looks blurry — please check the numbers.",
         )
 
     box_count = int(ocr_stats.get("box_count", 0))
@@ -257,7 +257,7 @@ def audit_receipt_draft(
         flags.append("ocr")
         field_warnings.setdefault(
             "general",
-            "Some text had low recognition confidence. Check merchant, date, and total against the original image.",
+            "Check merchant, date and total against your receipt.",
         )
 
     confidence = round(mean_conf * (1.0 if math_passed else 0.5), 3)

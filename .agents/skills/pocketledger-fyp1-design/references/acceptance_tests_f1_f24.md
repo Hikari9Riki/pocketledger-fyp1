@@ -31,9 +31,12 @@ Baseline fixture: `RM950.00` available, `RM2,000.00` pending, `RM350.00` spent (
 | F23 | Flutter only · Phone airplane mode | Reserved for standalone Flutter milestone |
 | F24 | Responsive Flask at `360 px` and `1280 px` | Draft survives drawer/split view; upload & manual work without webcam; totals match |
 
-## Failure & Concurrency Checks
+## Failure, Concurrency & v3 Consumer UX Checks
 
 - Rollback between receipt update and expense insert leaves draft unconfirmed with zero debit.
 - Category from another semester is rejected with entered fields preserved.
 - Two different `request_id` calls receiving `RM1,500` each against `RM2,000` pending: second is rejected and shows `RM500.00` remaining.
 - Backup and restore into an empty directory preserves database totals and original receipt previews.
+- **v3 Consumer Clarity:** Zero CLI commands, library names (`OpenCV`, `RapidOCR`, `PyMuPDF`, `SQLite`, `SHA-256`), raw blur floats, revision IDs, or developer banners visible in student screens.
+- **v3 Spending Donut:** Reconciles to confirmed category totals, caps at 5 slices + `Other`, updates centre label on tap/keyboard focus, and renders a neutral ring at `RM0.00`.
+- **v3 Scroll & Motion:** `100dvh` app shell (`overscroll-behavior-y: contain`), horizontal `scroll-snap-type: x proximity` pill strips without page overflow at `360 px`, and `prefers-reduced-motion` support.

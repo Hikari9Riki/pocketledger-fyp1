@@ -16,7 +16,7 @@ PocketLedger AI helps Malaysian university students (initially IIUM) answer two 
 
 - **FYP1 deliverable:** Responsive local **Flask + SQLite + OpenCV + RapidOCR + PyMuPDF** web prototype (`http://127.0.0.1:8000`), designed mobile-first (`360 px`) and adapted to laptop width (`1280 px`).
 - **Final product (FYP2/standalone):** Standalone Flutter mobile app with on-device OCR/storage (`F23` reserved for physical phone offline verification).
-- **Upstream design source:** `E:\Project\antigravity\Project FYP 1\docs\fyp1_design\` (branch `design/v2-flask-prototype-flutter-app`).
+- **Upstream design source:** `E:\Project\antigravity\Project FYP 1\docs\fyp1_design\` (branch `design/v3-consumer-visual-ux`, tag `v3.0-consumer-visual-ux`).
 
 ## Core Five Features
 
@@ -25,6 +25,13 @@ PocketLedger AI helps Malaysian university students (initially IIUM) answer two 
 3. **Three-Tier Duplicate Detection** — Original-file SHA-256 (`file_hash`), merchant-scoped `invoice_key`, and versioned canonical `transaction_hash` (`["v1", normalized_merchant, date_iso, amount_sen, currency]`). Distinct repeat purchases require verified distinct reference/time + reason.
 4. **Student Funding Aid Tracker** — Separate **Received** vs **Pending** totals, partial payment split inside one SQLite write transaction (`parent_funding_id`), idempotent `request_id` replay protection.
 5. **Smart Semester Budget** — Continuous 14-week calendar (`end_date = start_date + 97 days`), integer-sen weekly distribution (remainder distributed 1 sen/week to earliest weeks), separate aggregate queries (never cross-join funding and expenses), saved-expense revision locking, and one-time positive rollover on semester close.
+
+## v3 Consumer Visual UX Rules
+
+- **Zero developer jargon:** Never show CLI commands (`python app.py`), library names (`OpenCV`, `RapidOCR`, `PyMuPDF`, `SQLite`, `SHA-256`), revision numbers, raw blur floats, or mode banners in student screens.
+- **Word budgets:** Screen titles 1–3 words, buttons 1–3 words, badges 1–2 words, no paragraph subtitles beneath headings.
+- **Visual dashboard:** Home pairs a **Balance Hero** card with an interactive **Spending Donut Chart** (max 5 slices + `Other`, `RM350.00 / Spent` in centre, tap/keyboard slice pop + category icon chips) and `36–38 px` tinted category icon badges across rows and budget cards.
+- **Native app-shell scroll & M3 motion:** `100dvh` app shell (`overscroll-behavior-y: contain`), frosted sticky top bar, horizontal snap-scrolling pill strips (`scroll-snap-type: x proximity`), slide-up bottom sheets, and GPU-composited M3 easing curves respecting `prefers-reduced-motion: reduce`.
 
 ## Reference Guides
 

@@ -1,24 +1,27 @@
 {% extends "base.html" %}
-{% block title %}{{ expense.merchant_name }} · PocketLedger AI{% endblock %}
+{% block title %}{{ expense.merchant_name }} · PocketLedger{% endblock %}
 
 {% block content %}
-<div class="page-header">
-  <div>
-    <h1 class="page-title">{{ expense.merchant_name }}</h1>
-    <p class="page-subtitle">
-      {{ expense.display_date }} (Budget week {{ expense.week_number }} of 14) · {{ expense.category_name }} · Revision {{ expense.revision }}
-    </p>
+<div class="page-header animate-in">
+  <div style="display:flex; align-items:center; gap:0.75rem;">
+    <span class="cat-badge" style="width:44px; height:44px; background:{{ expense.visual.tint }}; color:{{ expense.visual.color }};" aria-hidden="true">
+      {{ expense.visual.icon_svg | safe }}
+    </span>
+    <div>
+      <h1 class="page-title">{{ expense.merchant_name }}</h1>
+      <p class="page-meta">{{ expense.display_date }} · Week {{ expense.week_number }} · {{ expense.category_name }}</p>
+    </div>
   </div>
-  <a class="btn btn-secondary btn-sm" href="{{ url_for('expenses.list_expenses_view', semester_id=expense.semester_id) }}">Back to expenses</a>
+  <a class="btn btn-secondary btn-sm" href="{{ url_for('expenses.list_expenses_view', semester_id=expense.semester_id) }}">Back</a>
 </div>
 
 {% if form_error %}
-  <div class="alert alert-error" role="alert">{{ form_error }}</div>
+  <div class="alert alert-error animate-in" role="alert">{{ form_error }}</div>
 {% endif %}
 
 {% if duplicate_candidates %}
-  <div class="dup-card" role="alert">
-    <h2 class="section-title" style="margin-bottom:0.35rem;">Possible repeat purchase detected</h2>
+  <div class="dup-card animate-in" role="alert">
+    <h2 class="section-title" style="margin-bottom:0.3rem;">Already recorded?</h2>
     {% for c in duplicate_candidates %}
       <div class="dup-compare">
         <div style="display:flex; justify-content:space-between;">
@@ -27,47 +30,45 @@
         </div>
         <div class="list-row-meta">
           {{ c.display_date }}{% if c.transaction_time %} · {{ c.transaction_time }}{% endif %} · {{ c.category_name }}
-          {% if c.invoice_id %} · Ref: <strong>{{ c.invoice_id }}</strong>{% endif %}
         </div>
-        <a class="btn btn-secondary btn-sm" style="margin-top:0.35rem;" href="{{ url_for('expenses.expense_detail', transaction_id=c.transaction_id) }}">View matching expense</a>
+        <a class="btn btn-secondary btn-sm" style="margin-top:0.35rem;" href="{{ url_for('expenses.expense_detail', transaction_id=c.transaction_id) }}">Open saved</a>
       </div>
     {% endfor %}
   </div>
 {% endif %}
 
-<div class="review-layout">
-  <section class="panel" aria-label="Saved expense summary">
-    <p class="stat-label">Saved amount</p>
-    <p class="available-amount">{{ expense.display_amount }}</p>
-    <div style="display:flex; flex-wrap:wrap; gap:0.4rem; margin:0.5rem 0 1rem;">
-      <span class="badge badge-received">Confirmed</span>
-      <span class="badge badge-neutral">{{ 'Scanned receipt' if expense.entry_source == 'scan' else 'Manual entry' }}</span>
+<div class="review-layout animate-in stagger-1">
+  <section class="panel" aria-label="Purchase summary">
+    <p class="stat-label">Amount</p>
+    <p class="available-amount money">{{ expense.display_amount }}</p>
+    <div style="display:flex; flex-wrap:wrap; gap:0.4rem; margin:0.4rem 0 0.85rem;">
+      <span class="badge badge-received">Saved</span>
+      <span class="badge badge-neutral">{{ 'Receipt' if expense.entry_source == 'scan' else 'Manual' }}</span>
       {% if expense.duplicate_resolution_reason %}
-        <span class="badge badge-pending">Verified separate purchase</span>
+        <span class="badge badge-pending">Separate purchase</span>
       {% endif %}
     </div>
 
     {% if expense.receipt_id %}
       <div style="border-top:1px solid var(--border-subtle); padding-top:0.85rem;">
-        <h2 class="section-title">Attached receipt evidence</h2>
+        <h2 class="section-title" style="margin-bottom:0.5rem;">Receipt</h2>
         <div class="viewer-stage" style="max-height:420px;">
-          <img src="{{ url_for('receipts.preview_receipt', receipt_id=expense.receipt_id, variant='original', page=1) }}" alt="Saved receipt original image">
+          <img src="{{ url_for('receipts.preview_receipt', receipt_id=expense.receipt_id, variant='original', page=1) }}" alt="Saved receipt">
         </div>
-        <p class="field-hint">{{ expense.original_filename }} · {{ expense.page_count }} page{{ 's' if expense.page_count > 1 else '' }}</p>
       </div>
     {% endif %}
 
     {% if expense.duplicate_resolution_reason %}
       <p class="field-hint" style="margin-top:0.65rem;">
-        <strong>Separate-purchase note:</strong> {{ expense.duplicate_resolution_reason }}
+        <strong>Note:</strong> {{ expense.duplicate_resolution_reason }}
       </p>
     {% endif %}
   </section>
 
-  <section class="panel" aria-label="Edit saved expense">
-    <h2 class="section-title">Edit expense</h2>
+  <section class="panel" aria-label="Edit purchase">
+    <h2 class="section-title" style="margin-bottom:0.75rem;">Edit</h2>
     {% if expense.semester_status == 'closed' %}
-      <p class="stat-label">This semester is closed. Historical expenses are read-only.</p>
+      <p class="stat-label">This semester is closed.</p>
     {% else %}
       <form method="post" action="{{ url_for('expenses.edit_expense', transaction_id=expense.transaction_id) }}">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
@@ -75,14 +76,14 @@
         <input type="hidden" name="expected_revision" value="{{ expense.revision }}">
 
         <div class="field {% if field_errors.merchant_name %}has-error{% endif %}">
-          <label for="merchant_name">Merchant name</label>
+          <label for="merchant_name">Merchant</label>
           <input id="merchant_name" name="merchant_name" type="text" required value="{{ form_values.merchant_name }}">
           {% if field_errors.merchant_name %}<p class="field-error">{{ field_errors.merchant_name }}</p>{% endif %}
         </div>
 
         <div class="grid-2">
           <div class="field {% if field_errors.transaction_date %}has-error{% endif %}">
-            <label for="transaction_date">Purchase date</label>
+            <label for="transaction_date">Date</label>
             <input id="transaction_date" name="transaction_date" type="date" required value="{{ form_values.transaction_date }}">
             {% if field_errors.transaction_date %}<p class="field-error">{{ field_errors.transaction_date }}</p>{% endif %}
           </div>
@@ -110,14 +111,12 @@
 
         <div class="grid-2">
           <div class="field {% if field_errors.invoice_id %}has-error{% endif %}">
-            <label for="invoice_id">Invoice / reference</label>
+            <label for="invoice_id">Ref no.</label>
             <input id="invoice_id" name="invoice_id" type="text" value="{{ form_values.invoice_id or '' }}">
-            {% if field_errors.invoice_id %}<p class="field-error">{{ field_errors.invoice_id }}</p>{% endif %}
           </div>
           <div class="field {% if field_errors.transaction_time %}has-error{% endif %}">
-            <label for="transaction_time">Purchase time (HH:MM)</label>
+            <label for="transaction_time">Time</label>
             <input id="transaction_time" name="transaction_time" type="text" value="{{ form_values.transaction_time or '' }}">
-            {% if field_errors.transaction_time %}<p class="field-error">{{ field_errors.transaction_time }}</p>{% endif %}
           </div>
         </div>
 
@@ -139,7 +138,7 @@
           <input id="memo" name="memo" type="text" value="{{ form_values.memo or '' }}">
         </div>
 
-        <button type="submit" class="btn btn-primary">Save changes</button>
+        <button type="submit" class="btn btn-primary btn-block">Save changes</button>
       </form>
     {% endif %}
   </section>

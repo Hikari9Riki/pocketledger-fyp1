@@ -34,6 +34,7 @@ from services.money_dates import (
 )
 from services.receipt_audit import audit_receipt_draft
 from services.semesters import get_semester
+from services.visuals import category_visual
 
 
 def _validate_purchase_fields(
@@ -807,6 +808,7 @@ def get_expense_detail(conn: sqlite3.Connection, transaction_id: int) -> dict[st
     d["week_number"] = ((tx_d - start_d).days // 7) + 1
     d["display_date"] = format_display_date(d["transaction_date"])
     d["display_amount"] = format_sen_to_rm(d["total_sen"])
+    d["visual"] = category_visual(d["category_name"])
     d["confirmed_doc"] = json.loads(d["confirmed_json"]) if d.get("confirmed_json") else None
     d["raw_ocr"] = json.loads(d["raw_ocr_json"]) if d.get("raw_ocr_json") else None
     return d
@@ -849,5 +851,6 @@ def list_expenses(
         item["week_number"] = ((tx_d - start_d).days // 7) + 1
         item["display_date"] = format_display_date(item["transaction_date"])
         item["display_amount"] = format_sen_to_rm(item["total_sen"])
+        item["visual"] = category_visual(item["category_name"])
         out.append(item)
     return out

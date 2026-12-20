@@ -1,31 +1,28 @@
 {% extends "base.html" %}
-{% block title %}Review receipt · PocketLedger AI{% endblock %}
+{% block title %}Review · PocketLedger{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="page-header animate-in">
   <div>
-    <h1 class="page-title">Review receipt <span class="badge badge-draft">Draft</span></h1>
-    <p class="page-subtitle">
-      {{ receipt.original_filename }} · {{ receipt.page_count }} page{{ 's' if receipt.page_count > 1 else '' }} · Drafts contribute RM0.00 until saved.
-    </p>
+    <h1 class="page-title">Review <span class="badge badge-draft">Draft</span></h1>
+    <p class="page-meta">{{ receipt.original_filename }}{% if receipt.page_count > 1 %} · {{ receipt.page_count }} pages{% endif %}</p>
   </div>
-  <a class="btn btn-secondary btn-sm" href="{{ url_for('receipts.new_scan') }}">Upload another</a>
+  <a class="btn btn-secondary btn-sm" href="{{ url_for('receipts.new_scan') }}">Retake</a>
 </div>
 
 {% if form_error %}
-  <div class="alert alert-error" role="alert">{{ form_error }}</div>
+  <div class="alert alert-error animate-in" role="alert">{{ form_error }}</div>
 {% endif %}
 
 {% if audit.field_warnings and audit.field_warnings.general %}
-  <div class="alert alert-warning" role="status">
-    <strong>Review needed:</strong> {{ audit.field_warnings.general }}
+  <div class="alert alert-warning animate-in" role="status">
+    <span>{{ audit.field_warnings.general }}</span>
   </div>
 {% endif %}
 
 {% if duplicate_candidates %}
-  <div class="dup-card" role="alert">
-    <h2 class="section-title" style="margin-bottom:0.35rem;">Possible repeat purchase detected</h2>
-    <p style="margin:0 0 0.5rem;">Compare these saved records before deciding:</p>
+  <div class="dup-card animate-in" role="alert">
+    <h2 class="section-title" style="margin-bottom:0.3rem;">Already recorded?</h2>
     {% for c in duplicate_candidates %}
       <div class="dup-compare">
         <div style="display:flex; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
@@ -34,26 +31,24 @@
         </div>
         <div class="list-row-meta">
           {{ c.display_date }}{% if c.transaction_time %} · {{ c.transaction_time }}{% endif %} · {{ c.category_name }}
-          {% if c.invoice_id %} · Ref: <strong>{{ c.invoice_id }}</strong>{% endif %}
+          {% if c.invoice_id %} · {{ c.invoice_id }}{% endif %}
         </div>
         <div style="margin-top:0.4rem;">
-          <a class="btn btn-secondary btn-sm" href="{{ url_for('expenses.expense_detail', transaction_id=c.transaction_id) }}">View saved expense</a>
+          <a class="btn btn-secondary btn-sm" href="{{ url_for('expenses.expense_detail', transaction_id=c.transaction_id) }}">Open saved</a>
         </div>
       </div>
     {% endfor %}
-    <p class="field-hint" style="color:var(--fg-body); margin:0.4rem 0 0;">
-      To save this as a separate purchase, enter a distinct <strong>Reference number</strong> or <strong>Purchase time</strong>, check <strong>Save as separate purchase</strong>, and enter a reason below.
-    </p>
   </div>
 {% endif %}
 
-<div class="review-layout">
-  <!-- Receipt Preview Pane (Sticky left on desktop, toggled drawer on phone) -->
+<div class="review-layout animate-in stagger-1">
+  <!-- Sticky left preview on desktop, slide-up sheet on mobile -->
   <aside id="receipt-viewer-pane" class="receipt-viewer-pane"
          data-preview-url="{{ url_for('receipts.preview_receipt', receipt_id=receipt.receipt_id) }}"
          data-page-count="{{ receipt.page_count }}"
-         aria-label="Receipt preview viewer">
+         aria-label="Receipt preview">
     <div class="receipt-viewer-card">
+      <div class="sheet-handle mobile-only" aria-hidden="true" style="display:block;"></div>
       <div class="viewer-toolbar">
         <div class="btn-row" style="gap:0.35rem;">
           <button type="button" class="btn btn-primary btn-sm" data-variant="original">Original</button>
@@ -68,9 +63,9 @@
       </div>
       {% if receipt.page_count > 1 %}
         <div class="viewer-toolbar">
-          <button type="button" class="btn btn-secondary btn-sm" data-page-prev>Previous page</button>
-          <span id="viewer-page-label" class="stat-label" style="font-weight:600;">Page 1/{{ receipt.page_count }}</span>
-          <button type="button" class="btn btn-secondary btn-sm" data-page-next>Next page</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-page-prev>Previous</button>
+          <span id="viewer-page-label" class="stat-label" style="font-weight:650;">Page 1/{{ receipt.page_count }}</span>
+          <button type="button" class="btn btn-secondary btn-sm" data-page-next>Next</button>
         </div>
       {% else %}
         <div id="viewer-page-label" class="sr-only">Page 1/1</div>
@@ -78,16 +73,12 @@
       <div class="viewer-stage">
         <img id="viewer-img"
              src="{{ url_for('receipts.preview_receipt', receipt_id=receipt.receipt_id, variant='original', page=1) }}"
-             alt="Uploaded receipt preview page 1">
+             alt="Receipt page 1">
       </div>
-      <p class="field-hint" style="margin-top:0.45rem;">
-        Sharpness: {{ draft.blur_score or '—' }} {% if draft.dewarped %}· Perspective corrected{% endif %}
-      </p>
     </div>
   </aside>
 
-  <!-- Editable Review Form -->
-  <section class="panel" aria-label="Editable receipt details">
+  <section class="panel" aria-label="Receipt details">
     <form id="review-form" method="post" action="{{ url_for('receipts.confirm_receipt', receipt_id=receipt.receipt_id) }}">
       <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="request_id" value="{{ request_id }}">
@@ -95,7 +86,7 @@
       <input type="hidden" name="semester_id" value="{{ active_semester.semester_id if active_semester else '' }}">
 
       <div class="field {% if field_errors.merchant_name %}has-error{% elif audit.field_warnings and audit.field_warnings.merchant_name %}has-warning{% endif %}">
-        <label for="merchant_name">Merchant name</label>
+        <label for="merchant_name">Merchant</label>
         <input id="merchant_name" name="merchant_name" type="text" required value="{{ form_values.merchant_name }}">
         {% if field_errors.merchant_name %}<p class="field-error">{{ field_errors.merchant_name }}</p>
         {% elif audit.field_warnings and audit.field_warnings.merchant_name %}<p class="field-warning">{{ audit.field_warnings.merchant_name }}</p>{% endif %}
@@ -103,7 +94,7 @@
 
       <div class="grid-2">
         <div class="field {% if field_errors.transaction_date %}has-error{% elif audit.field_warnings and audit.field_warnings.transaction_date %}has-warning{% endif %}">
-          <label for="transaction_date">Purchase date</label>
+          <label for="transaction_date">Date</label>
           <input id="transaction_date" name="transaction_date" type="date" required value="{{ form_values.transaction_date }}">
           {% if field_errors.transaction_date %}<p class="field-error">{{ field_errors.transaction_date }}</p>
           {% elif audit.field_warnings and audit.field_warnings.transaction_date %}<p class="field-warning">{{ audit.field_warnings.transaction_date }}</p>{% endif %}
@@ -112,7 +103,7 @@
         <div class="field {% if field_errors.category_id %}has-error{% endif %}">
           <label for="category_id">Category</label>
           <select id="category_id" name="category_id" required>
-            <option value="">Select category…</option>
+            <option value="">Pick category…</option>
             {% for cat in categories %}
               <option value="{{ cat.category_id }}" {% if form_values.category_id|string == cat.category_id|string %}selected{% endif %}>
                 {{ cat.category_name }}
@@ -124,9 +115,9 @@
       </div>
 
       <div class="field {% if field_errors.total_rm %}has-error{% elif audit.field_warnings and audit.field_warnings.total_rm %}has-warning{% endif %}">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.3rem;">
-          <label for="total_rm" style="margin:0;">Printed total</label>
-          <button type="button" class="btn btn-secondary btn-sm mobile-only" data-open-viewer>View original</button>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.28rem;">
+          <label for="total_rm" style="margin:0;">Total</label>
+          <button type="button" class="btn btn-secondary btn-sm mobile-only" data-open-viewer>Original</button>
         </div>
         <div class="money-input-wrap">
           <span class="money-prefix">RM</span>
@@ -138,12 +129,12 @@
 
       <div class="grid-2">
         <div class="field {% if field_errors.invoice_id %}has-error{% endif %}">
-          <label for="invoice_id">Invoice / reference (optional)</label>
+          <label for="invoice_id">Ref no. (optional)</label>
           <input id="invoice_id" name="invoice_id" type="text" value="{{ form_values.invoice_id }}">
           {% if field_errors.invoice_id %}<p class="field-error">{{ field_errors.invoice_id }}</p>{% endif %}
         </div>
         <div class="field {% if field_errors.transaction_time %}has-error{% endif %}">
-          <label for="transaction_time">Purchase time (optional, HH:MM)</label>
+          <label for="transaction_time">Time (optional)</label>
           <input id="transaction_time" name="transaction_time" type="text" placeholder="12:15" value="{{ form_values.transaction_time }}">
           {% if field_errors.transaction_time %}<p class="field-error">{{ field_errors.transaction_time }}</p>{% endif %}
         </div>
@@ -153,27 +144,27 @@
         <div class="panel panel-muted" style="border-color:var(--pending-fg);">
           <div class="checkbox-row">
             <input id="allow_duplicate_resolution" name="allow_duplicate_resolution" type="checkbox" value="1" {% if form_values.allow_duplicate_resolution %}checked{% endif %}>
-            <label for="allow_duplicate_resolution" style="margin:0;">Save as separate purchase (verified distinct time or reference)</label>
+            <label for="allow_duplicate_resolution" style="margin:0;">Save as separate purchase</label>
           </div>
           <div class="field {% if field_errors.duplicate_resolution_reason %}has-error{% endif %}" style="margin-bottom:0;">
-            <label for="duplicate_resolution_reason">Reason this is a separate purchase</label>
+            <label for="duplicate_resolution_reason">Reason</label>
             <input id="duplicate_resolution_reason" name="duplicate_resolution_reason" type="text" placeholder="e.g. Separate dinner" value="{{ form_values.duplicate_resolution_reason or '' }}">
             {% if field_errors.duplicate_resolution_reason %}<p class="field-error">{{ field_errors.duplicate_resolution_reason }}</p>{% endif %}
           </div>
         </div>
       {% endif %}
 
-      <details style="margin:0.75rem 0;" {% if items_ui or (audit.field_warnings and audit.field_warnings.items) %}open{% endif %}>
-        <summary>Line items &amp; adjustments</summary>
-        <p id="live-math-summary" class="field-hint" style="margin:0.4rem 0 0.65rem; font-weight:500;"></p>
+      <details style="margin:0.65rem 0;" {% if items_ui or (audit.field_warnings and audit.field_warnings.items) %}open{% endif %}>
+        <summary>Items ({{ items_ui|length }})</summary>
+        <p id="live-math-summary" class="field-hint" style="margin:0.35rem 0 0.5rem; font-weight:600;"></p>
         {% if audit.field_warnings and audit.field_warnings.items %}
-          <p class="field-warning" style="margin-bottom:0.65rem;">{{ audit.field_warnings.items }}</p>
+          <p class="field-warning" style="margin-bottom:0.55rem;">{{ audit.field_warnings.items }}</p>
         {% endif %}
         <div id="review-items-list">
           {% for item in items_ui %}
             <div class="item-row">
               <div class="field item-desc-wrap" style="margin:0;">
-                <label>Description</label>
+                <label>Item</label>
                 <input type="text" name="item_description[]" value="{{ item.description }}">
               </div>
               <div class="field" style="margin:0;">
@@ -181,7 +172,7 @@
                 <input type="text" name="item_quantity[]" value="{{ item.quantity }}">
               </div>
               <div class="field" style="margin:0;">
-                <label>Line RM</label>
+                <label>RM</label>
                 <input type="text" name="item_line_total_rm[]" inputmode="decimal" value="{{ item.line_total_rm }}">
               </div>
               <input type="hidden" name="item_unit_price_rm[]" value="{{ item.unit_price_rm }}">
@@ -189,36 +180,24 @@
             </div>
           {% endfor %}
         </div>
-        <button type="button" id="add-item-btn" class="btn btn-secondary btn-sm" style="margin-bottom:0.85rem;">+ Add item row</button>
+        <button type="button" id="add-item-btn" class="btn btn-secondary btn-sm" style="margin-bottom:0.75rem;">+ Add item</button>
 
         <div class="grid-2">
-          <div class="field">
-            <label for="discount_rm">Document discount (negative)</label>
-            <input id="discount_rm" name="discount_rm" type="text" inputmode="decimal" value="{{ form_values.discount_rm }}">
-          </div>
-          <div class="field">
-            <label for="tax_rm">Tax / SST</label>
-            <input id="tax_rm" name="tax_rm" type="text" inputmode="decimal" value="{{ form_values.tax_rm }}">
-          </div>
-          <div class="field">
-            <label for="service_rm">Service charge</label>
-            <input id="service_rm" name="service_rm" type="text" inputmode="decimal" value="{{ form_values.service_rm }}">
-          </div>
-          <div class="field">
-            <label for="rounding_rm">Rounding adjustment</label>
-            <input id="rounding_rm" name="rounding_rm" type="text" inputmode="decimal" value="{{ form_values.rounding_rm }}">
-          </div>
+          <div class="field"><label for="discount_rm">Discount</label><input id="discount_rm" name="discount_rm" type="text" inputmode="decimal" value="{{ form_values.discount_rm }}"></div>
+          <div class="field"><label for="tax_rm">Tax</label><input id="tax_rm" name="tax_rm" type="text" inputmode="decimal" value="{{ form_values.tax_rm }}"></div>
+          <div class="field"><label for="service_rm">Service charge</label><input id="service_rm" name="service_rm" type="text" inputmode="decimal" value="{{ form_values.service_rm }}"></div>
+          <div class="field"><label for="rounding_rm">Rounding</label><input id="rounding_rm" name="rounding_rm" type="text" inputmode="decimal" value="{{ form_values.rounding_rm }}"></div>
         </div>
         <div class="checkbox-row">
           <input id="tax_inclusive" name="tax_inclusive" type="checkbox" value="1" {% if form_values.tax_inclusive %}checked{% endif %}>
-          <label for="tax_inclusive" style="margin:0;">Tax is already included in line item totals</label>
+          <label for="tax_inclusive" style="margin:0;">Tax included in items</label>
         </div>
         <div class="checkbox-row">
           <input id="total_only_confirmed" name="total_only_confirmed" type="checkbox" value="1" {% if form_values.total_only_confirmed %}checked{% endif %}>
-          <label for="total_only_confirmed" style="margin:0;">Item detail is incomplete — I verified the printed total</label>
+          <label for="total_only_confirmed" style="margin:0;">Total-only verified</label>
         </div>
         <div class="field {% if field_errors.discrepancy_reason %}has-error{% endif %}">
-          <label for="discrepancy_reason">Discrepancy reason (if items differ from printed total)</label>
+          <label for="discrepancy_reason">Difference note (if needed)</label>
           <input id="discrepancy_reason" name="discrepancy_reason" type="text" value="{{ form_values.discrepancy_reason }}">
           {% if field_errors.discrepancy_reason %}<p class="field-error">{{ field_errors.discrepancy_reason }}</p>{% endif %}
         </div>
@@ -229,24 +208,25 @@
         <input id="memo" name="memo" type="text" value="{{ form_values.memo }}">
       </div>
 
-      <div class="btn-row" style="margin-top:1rem;">
-        <button type="submit" class="btn btn-primary">Save expense</button>
+      <div class="btn-row" style="margin-top:0.9rem;">
+        <button type="submit" class="btn btn-primary" style="flex:1;">Save</button>
         <button type="submit" class="btn btn-secondary" formaction="{{ url_for('receipts.save_draft', receipt_id=receipt.receipt_id) }}" formnovalidate>Finish later</button>
       </div>
     </form>
 
-    <form method="post" action="{{ url_for('receipts.discard_receipt', receipt_id=receipt.receipt_id) }}" data-confirm="Discard this draft receipt and remove its saved preview?" style="margin-top:0.85rem;">
-      <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="btn btn-danger btn-sm">Discard draft</button>
-    </form>
-
-    {% if draft.raw_rows %}
-      <details style="margin-top:1rem;">
-        <summary>Raw OCR text</summary>
-        <pre style="white-space:pre-wrap; font-size:0.82rem; background:var(--bg-page); padding:0.75rem; border-radius:var(--radius-control); overflow:auto;">{% for line in draft.raw_rows %}{{ line }}
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.85rem;">
+      <form method="post" action="{{ url_for('receipts.discard_receipt', receipt_id=receipt.receipt_id) }}" data-confirm="Discard this draft?">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-danger btn-sm">Discard</button>
+      </form>
+      {% if draft.raw_rows %}
+        <details>
+          <summary style="font-size:0.85rem;">Receipt text</summary>
+          <pre style="white-space:pre-wrap; font-size:0.8rem; background:var(--bg-page); padding:0.7rem; border-radius:var(--radius-control); overflow:auto; max-width:360px;">{% for line in draft.raw_rows %}{{ line }}
 {% endfor %}</pre>
-      </details>
-    {% endif %}
+        </details>
+      {% endif %}
+    </div>
   </section>
 </div>
 {% endblock %}
