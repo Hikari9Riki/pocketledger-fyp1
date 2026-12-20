@@ -317,10 +317,28 @@
     });
   }
 
-  function centerActivePills(root) {
+  function alignStripToPill(strip, pill, smooth) {
+    if (!strip || !pill) return;
+    const stripRect = strip.getBoundingClientRect();
+    const pillRect = pill.getBoundingClientRect();
+    if (!stripRect.width || !pillRect.width) return;
+    const currentLeft = strip.scrollLeft;
+    const desiredLeft =
+      currentLeft + (pillRect.left - stripRect.left) - (stripRect.width - pillRect.width) / 2;
+    const maxScroll = Math.max(0, strip.scrollWidth - strip.clientWidth);
+    const targetLeft = Math.max(0, Math.min(maxScroll, desiredLeft));
+    if (Math.abs(targetLeft - currentLeft) < 1) return;
     const red = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (smooth && !red && typeof strip.scrollTo === "function") {
+      strip.scrollTo({ left: targetLeft, behavior: "smooth" });
+    } else {
+      strip.scrollLeft = targetLeft;
+    }
+  }
+
+  function centerActivePills(root, smooth = false) {
     root.querySelectorAll(".snap-strip").forEach((strip) => {
-      strip.querySelector(".snap-pill.is-active")?.scrollIntoView({ behavior: red ? "auto" : "smooth", inline: "center", block: "nearest" });
+      alignStripToPill(strip, strip.querySelector(".snap-pill.is-active"), smooth);
     });
   }
 
@@ -742,37 +760,157 @@
     const sem = activeSemester(); if (!sem) { location.hash = "#semesters"; return; }
     const cats = catsFor(sem.semester_id);
     const weeks = weekRanges(sem.start_date);
-    const wk = query.week ? Number(query.week) : null;
-    const cid = query.category_id ? Number(query.category_id) : null;
-    const list = state.expenses.filter((e) => {
-      if (e.semester_id !== sem.semester_id) return false;
-      if (cid && e.category_id !== cid) return false;
-      if (wk) { const w = weeks[wk - 1]; if (!w || e.transaction_date < w.start_date || e.transaction_date > w.end_date) return false; }
-      return true;
-    }).sort((a, b) => b.transaction_date.localeCompare(a.transaction_date) || b.transaction_id - a.transaction_id);
     const drafts = state.receipts.filter((r) => r.status === "draft");
+    const rawWk = query.week ? Number(query.week) : null;
+    const wk = rawWk && Number.isInteger(rawWk) && rawWk >= 1 && rawWk <= 14 ? rawWk : null;
+    const rawCid = query.category_id ? Number(query.category_id) : null;
+    const cid = rawCid && Number.isInteger(rawCid) && rawCid > 0 ? rawCid : null;
     const qs = (nw, nc) => { const p = new URLSearchParams(); if (nw) p.set("week", nw); if (nc) p.set("category_id", nc); return "#expenses" + (p.toString() ? "?" + p.toString() : ""); };
 
+    function updateExpensesInPlace(nextWk, nextCid, options = {}) {
+      const shell = document.getElementById("pg-expenses-shell");
+      if (!shell) return;
+      const prevWk = shell.dataset.wk ? Number(shell.dataset.wk) : null;
+      const prevCid = shell.dataset.cid ? Number(shell.dataset.cid) : null;
+      const wkChanged = nextWk !== prevWk;
+      const cidChanged = nextCid !== prevCid;
+      const catStrip = document.getElementById("pg-cat-strip");
+      const weekStrip = document.getElementById("pg-week-strip");
+
+      if (!wkChanged && !cidChanged && !options.force) {
+        if (options.alignStrip && options.alignPill) {
+          alignStripToPill(options.alignStrip, options.alignPill, true);
+        }
+        return;
+      }
+
+      shell.dataset.wk = nextWk ? String(nextWk) : "";
+      shell.dataset.cid = nextCid ? String(nextCid) : "";
+
+      if (catStrip) {
+        let activeCatPill = null;
+        catStrip.querySelectorAll("[data-cat-pill]").forEach((pill) => {
+          const val = pill.getAttribute("data-cat-pill");
+          const pCid = val ? Number(val) : null;
+          const isAct = pCid === nextCid;
+          pill.classList.toggle("is-active", isAct);
+          if (isAct) { pill.setAttribute("aria-current", "true"); activeCatPill = pill; }
+          else pill.removeAttribute("aria-current");
+          pill.setAttribute("href", qs(nextWk, pCid));
+        });
+        if (options.initial) alignStripToPill(catStrip, activeCatPill, false);
+        else if (cidChanged || options.alignStrip === catStrip) alignStripToPill(catStrip, activeCatPill, options.smooth !== false);
+      }
+
+      if (weekStrip) {
+        let activeWeekPill = null;
+        weekStrip.querySelectorAll("[data-week-pill]").forEach((pill) => {
+          const val = pill.getAttribute("data-week-pill");
+          const pWk = val ? Number(val) : null;
+          const isAct = pWk === nextWk;
+          pill.classList.toggle("is-active", isAct);
+          if (isAct) { pill.setAttribute("aria-current", "true"); activeWeekPill = pill; }
+          else pill.removeAttribute("aria-current");
+          pill.setAttribute("href", qs(pWk, nextCid));
+        });
+        if (options.initial) alignStripToPill(weekStrip, activeWeekPill, false);
+        else if (wkChanged || options.alignStrip === weekStrip) alignStripToPill(weekStrip, activeWeekPill, options.smooth !== false);
+      }
+
+      const list = state.expenses.filter((e) => {
+        if (e.semester_id !== sem.semester_id) return false;
+        if (nextCid && e.category_id !== nextCid) return false;
+        if (nextWk) { const w = weeks[nextWk - 1]; if (!w || e.transaction_date < w.start_date || e.transaction_date > w.end_date) return false; }
+        return true;
+      }).sort((a, b) => b.transaction_date.localeCompare(a.transaction_date) || b.transaction_id - a.transaction_id);
+
+      const totalEl = document.getElementById("pg-exp-total");
+      if (totalEl) {
+        const real = fmtRM(list.reduce((a, b) => a + b.total_sen, 0));
+        totalEl.setAttribute("data-real-money", real);
+        totalEl.textContent = isMasked ? "RM••••" : real;
+      }
+
+      const bodyEl = document.getElementById("pg-exp-list-body");
+      if (bodyEl) {
+        if (list.length) {
+          bodyEl.innerHTML = `<ul class="list-rows">${list.map((e) => {
+            const cat = state.categories.find((c) => c.category_id === e.category_id);
+            const vis = catVisual(cat ? cat.category_name : "Other");
+            const wn = Math.floor(diffDays(e.transaction_date, sem.start_date) / 7) + 1;
+            return `<li class="list-row"><a class="list-row-link" href="#expense/${e.transaction_id}"><span class="cat-badge" style="background:${vis.tint}; color:${vis.color};">${vis.icon}</span><div class="list-row-body"><div class="list-row-title">${esc(e.merchant_name)}</div><div class="list-row-meta">${fmtDate(e.transaction_date)} · W${wn} · ${e.entry_source === "scan" ? "Receipt" : "Manual"}</div></div><div class="amount-right money" style="font-weight:700;">${fmtRM(e.total_sen)}</div></a></li>`;
+          }).join("")}</ul>`;
+        } else {
+          bodyEl.innerHTML = `<div class="empty-state"><p class="stat-label">No purchases match these filters.</p>${(nextWk || nextCid) ? `<a class="btn btn-secondary btn-sm" style="margin-top:0.5rem;" data-clear-exp-filters href="#expenses">Clear filters</a>` : ""}</div>`;
+        }
+
+        const red = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (!options.initial && !red) {
+          bodyEl.classList.remove("is-swapping");
+          void bodyEl.offsetWidth;
+          bodyEl.classList.add("is-swapping");
+        }
+      }
+
+      applyMask();
+
+      if (options.pushHistory && window.history && typeof window.history.pushState === "function") {
+        window.history.pushState(null, "", qs(nextWk, nextCid));
+      }
+    }
+
+    const existingShell = document.getElementById("pg-expenses-shell");
+    if (
+      existingShell &&
+      existingShell.getAttribute("data-sem-id") === String(sem.semester_id) &&
+      existingShell.getAttribute("data-draft-count") === String(drafts.length)
+    ) {
+      updateExpensesInPlace(wk, cid, { smooth: true, pushHistory: false });
+      return;
+    }
+
     root.innerHTML = `
-      <div class="page-header animate-in"><div><h1 class="page-title">Expenses</h1><p class="page-meta">${esc(sem.semester_name)} · <strong class="money">${fmtRM(list.reduce((a, b) => a + b.total_sen, 0))}</strong></p></div><div class="btn-row"><a class="btn btn-primary btn-sm" href="#scan">Scan receipt</a><a class="btn btn-secondary btn-sm" href="#manual">Add manually</a></div></div>
+      <div id="pg-expenses-shell" data-sem-id="${sem.semester_id}" data-draft-count="${drafts.length}" data-wk="${wk || ""}" data-cid="${cid || ""}">
+      <div class="page-header animate-in"><div><h1 class="page-title">Expenses</h1><p class="page-meta">${esc(sem.semester_name)} · <strong id="pg-exp-total" class="money">RM0.00</strong></p></div><div class="btn-row"><a class="btn btn-primary btn-sm" href="#scan">Scan receipt</a><a class="btn btn-secondary btn-sm" href="#manual">Add manually</a></div></div>
       ${drafts.length ? `<section class="panel" style="border-color:var(--pending-fg);"><h2 class="section-title">Drafts</h2><ul class="list-rows">${drafts.map((dr) => `<li class="list-row"><a class="list-row-link" href="#review/${dr.receipt_id}"><div class="list-row-body"><div class="list-row-title">${esc(dr.draft.merchant_name || "Draft receipt")}</div><div class="list-row-meta">${esc(dr.original_filename)}</div></div><strong class="money">${dr.draft.total_sen !== null && dr.draft.total_sen !== undefined ? fmtRM(dr.draft.total_sen) : "—"}</strong></a></li>`).join("")}</ul></section>` : ""}
-      <div class="snap-strip animate-in stagger-1">
-        <a class="snap-pill ${!cid ? "is-active" : ""}" href="${qs(wk, null)}">All</a>
-        ${cats.map((c) => `<a class="snap-pill ${cid === c.category_id ? "is-active" : ""}" href="${qs(wk, c.category_id)}">${esc(c.category_name)}</a>`).join("")}
+      <div id="pg-cat-strip" class="snap-strip animate-in stagger-1" role="navigation" aria-label="Filter by category">
+        <a class="snap-pill ${!cid ? "is-active" : ""}" data-cat-pill="" href="${qs(wk, null)}">All</a>
+        ${cats.map((c) => `<a class="snap-pill ${cid === c.category_id ? "is-active" : ""}" data-cat-pill="${c.category_id}" href="${qs(wk, c.category_id)}">${esc(c.category_name)}</a>`).join("")}
       </div>
-      <div class="snap-strip animate-in stagger-2">
-        <a class="snap-pill ${!wk ? "is-active" : ""}" href="${qs(null, cid)}">All weeks</a>
-        ${weeks.map((w) => `<a class="snap-pill ${wk === w.week ? "is-active" : ""}" href="${qs(w.week, cid)}" title="${w.label}">W${w.week}</a>`).join("")}
+      <div id="pg-week-strip" class="snap-strip animate-in stagger-2" role="navigation" aria-label="Filter by budget week">
+        <a class="snap-pill ${!wk ? "is-active" : ""}" data-week-pill="" href="${qs(null, cid)}">All weeks</a>
+        ${weeks.map((w) => `<a class="snap-pill ${wk === w.week ? "is-active" : ""}" data-week-pill="${w.week}" href="${qs(w.week, cid)}" title="${w.label}">W${w.week}</a>`).join("")}
       </div>
-      <section class="panel animate-in stagger-3">
-        ${list.length ? `<ul class="list-rows">${list.map((e) => {
-          const cat = state.categories.find((c) => c.category_id === e.category_id);
-          const vis = catVisual(cat ? cat.category_name : "Other");
-          const wn = Math.floor(diffDays(e.transaction_date, sem.start_date) / 7) + 1;
-          return `<li class="list-row"><a class="list-row-link" href="#expense/${e.transaction_id}"><span class="cat-badge" style="background:${vis.tint}; color:${vis.color};">${vis.icon}</span><div class="list-row-body"><div class="list-row-title">${esc(e.merchant_name)}</div><div class="list-row-meta">${fmtDate(e.transaction_date)} · W${wn} · ${e.entry_source === "scan" ? "Receipt" : "Manual"}</div></div><div class="amount-right money" style="font-weight:700;">${fmtRM(e.total_sen)}</div></a></li>`;
-        }).join("")}</ul>` : `<p class="stat-label empty-state">No purchases match.</p>`}
-      </section>`;
-    centerActivePills(root);
+      <section class="panel animate-in stagger-3" aria-label="Expense history"><div id="pg-exp-list-body" class="expenses-list-body"></div></section>
+      </div>`;
+
+    const shell = document.getElementById("pg-expenses-shell");
+    updateExpensesInPlace(wk, cid, { force: true, initial: true, pushHistory: false });
+
+    shell.addEventListener("click", (e) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const catPill = e.target.closest("[data-cat-pill]");
+      if (catPill) {
+        e.preventDefault();
+        const curWk = shell.dataset.wk ? Number(shell.dataset.wk) : null;
+        const nextCid = catPill.getAttribute("data-cat-pill") ? Number(catPill.getAttribute("data-cat-pill")) : null;
+        updateExpensesInPlace(curWk, nextCid, { pushHistory: true, smooth: true, alignStrip: document.getElementById("pg-cat-strip"), alignPill: catPill });
+        return;
+      }
+      const weekPill = e.target.closest("[data-week-pill]");
+      if (weekPill) {
+        e.preventDefault();
+        const curCid = shell.dataset.cid ? Number(shell.dataset.cid) : null;
+        const nextWk = weekPill.getAttribute("data-week-pill") ? Number(weekPill.getAttribute("data-week-pill")) : null;
+        updateExpensesInPlace(nextWk, curCid, { pushHistory: true, smooth: true, alignStrip: document.getElementById("pg-week-strip"), alignPill: weekPill });
+        return;
+      }
+      const clearBtn = e.target.closest("[data-clear-exp-filters]");
+      if (clearBtn) {
+        e.preventDefault();
+        updateExpensesInPlace(null, null, { pushHistory: true, smooth: true });
+      }
+    });
   }
 
   function renderExpenseDetail(root, txId, extra = null) {
@@ -976,5 +1114,6 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.querySelectorAll(".sheet-backdrop.is-open").forEach((s) => s.classList.remove("is-open")); });
 
   window.addEventListener("hashchange", render);
+  window.addEventListener("popstate", render);
   ensureSeedKeys().then(render);
 })();

@@ -42,12 +42,36 @@ def list_expenses_view():
         week = None
 
     categories = get_categories(conn, sid)
-    items = list_expenses(conn, sid, category_id=category_id, week=week)
+    all_items = list_expenses(conn, sid)
+    items = [
+        e
+        for e in all_items
+        if (category_id is None or int(e["category_id"]) == category_id)
+        and (week is None or int(e["week_number"]) == week)
+    ]
     dash = get_semester_dashboard(conn, sid)
     weeks = week_date_ranges(date.fromisoformat(active["start_date"]))
 
     if wants_json():
         return jsonify({"semester": active, "expenses": items, "drafts": dash["drafts"]})
+
+    expenses_client_data = [
+        {
+            "id": int(e["transaction_id"]),
+            "category_id": int(e["category_id"]),
+            "week": int(e["week_number"]),
+            "merchant": e["merchant_name"],
+            "date": e["display_date"],
+            "source": "Receipt" if e["entry_source"] == "scan" else "Manual",
+            "amount": e["display_amount"],
+            "total_sen": int(e["total_sen"]),
+            "href": url_for("expenses.expense_detail", transaction_id=e["transaction_id"]),
+            "tint": e["visual"]["tint"],
+            "color": e["visual"]["color"],
+            "icon_svg": e["visual"]["icon_svg"],
+        }
+        for e in all_items
+    ]
 
     return render_template(
         "expenses.html",
@@ -56,6 +80,7 @@ def list_expenses_view():
         categories=categories,
         weeks=weeks,
         expenses=items,
+        expenses_client_data=expenses_client_data,
         drafts=dash["drafts"],
         filter_category_id=category_id,
         filter_week=week,

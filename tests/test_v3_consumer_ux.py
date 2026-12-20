@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import io
+import json
+import re
 from pathlib import Path
 
 from services.visuals import build_spending_donut
@@ -119,3 +121,49 @@ def test_v3_dashboard_donut_snap_strips_and_motion_css(seeded_env):
         "@media (prefers-reduced-motion: reduce)",
     ):
         assert token in css, f"Missing v3 CSS token: {token}"
+
+
+def test_v3_smooth_inplace_expenses_filtering_hooks(seeded_env):
+    client = seeded_env["client"]
+    sid = seeded_env["semester_id"]
+
+    exp_html = client.get(f"/expenses?semester_id={sid}").get_data(as_text=True)
+    for token in (
+        "data-expenses-filter-root",
+        'id="expenses-category-strip"',
+        'id="expenses-week-strip"',
+        'id="expenses-list-body"',
+        'id="expenses-ledger-data"',
+        'id="expenses-filtered-total"',
+    ):
+        assert token in exp_html, f"Missing smooth filter hook: {token}"
+
+    for term in FORBIDDEN_UI_TERMS:
+        assert term not in exp_html, f"Developer term '{term}' leaked on /expenses"
+
+    m = re.search(r'<script id="expenses-ledger-data" type="application/json">(.*?)</script>', exp_html, re.S)
+    assert m is not None
+    payload = json.loads(m.group(1))
+    assert len(payload) == 6
+    assert all({"id", "category_id", "week", "merchant", "date", "source", "amount", "total_sen", "href"} <= set(r) for r in payload)
+
+    # Server-rendered filtered URL fallback remains accurate and marks W2 active
+    w2_html = client.get(f"/expenses?semester_id={sid}&week=2").get_data(as_text=True)
+    assert 'data-week-pill="2"' in w2_html
+    assert re.search(r'class="snap-pill is-active"\s+data-week-pill="2"', w2_html)
+    assert "Restoran Maju" in w2_html
+    assert "Mahallah Cafe" not in w2_html.split('<script id="expenses-ledger-data"')[0]
+
+    # JS and CSS assets provide non-refreshing strip-scroll-preserving filtering
+    app_js = client.get("/static/js/app.js").get_data(as_text=True)
+    pages_js = (ROOT_DIR / "web_pages" / "pages_app.js").read_text(encoding="utf-8")
+    css = client.get("/static/css/app.css").get_data(as_text=True)
+
+    for label, js in (("static/js/app.js", app_js), ("web_pages/pages_app.js", pages_js)):
+        assert "function alignStripToPill" in js, f"{label} missing alignStripToPill"
+        assert "strip.scrollLeft" in js, f"{label} must preserve/read strip.scrollLeft"
+        assert "history.pushState" in js, f"{label} missing history.pushState"
+        assert "scrollIntoView" not in js, f"{label} should not use scrollIntoView on strips"
+
+    assert ".expenses-list-body" in css
+    assert "expenses-list-swap" in css

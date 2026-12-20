@@ -2,10 +2,13 @@
 {% block title %}Expenses · PocketLedger{% endblock %}
 
 {% block content %}
+<div data-expenses-filter-root
+     data-semester-id="{{ active_semester.semester_id }}"
+     data-base-url="{{ url_for('expenses.list_expenses_view') }}">
 <div class="page-header animate-in">
   <div>
     <h1 class="page-title">Expenses</h1>
-    <p class="page-meta">{{ active_semester.semester_name }} · <strong class="money">{{ filtered_total_sen | rm }}</strong></p>
+    <p class="page-meta">{{ active_semester.semester_name }} · <strong id="expenses-filtered-total" class="money">{{ filtered_total_sen | rm }}</strong></p>
   </div>
   <div class="btn-row">
     <a class="btn btn-primary btn-sm" href="{{ url_for('receipts.new_scan', semester_id=active_semester.semester_id) }}">Scan receipt</a>
@@ -39,13 +42,17 @@
 {% endif %}
 
 <!-- Horizontal Snap-Scroll Category Pills -->
-<div class="snap-strip animate-in stagger-1" role="navigation" aria-label="Filter by category">
+<div id="expenses-category-strip" class="snap-strip animate-in stagger-1" role="navigation" aria-label="Filter by category">
   <a class="snap-pill {% if not filter_category_id %}is-active{% endif %}"
+     data-category-pill=""
+     {% if not filter_category_id %}aria-current="true"{% endif %}
      href="{{ url_for('expenses.list_expenses_view', semester_id=active_semester.semester_id, week=filter_week or None) }}">
     All
   </a>
   {% for cat in categories %}
     <a class="snap-pill {% if filter_category_id == cat.category_id %}is-active{% endif %}"
+       data-category-pill="{{ cat.category_id }}"
+       {% if filter_category_id == cat.category_id %}aria-current="true"{% endif %}
        href="{{ url_for('expenses.list_expenses_view', semester_id=active_semester.semester_id, category_id=cat.category_id, week=filter_week or None) }}">
       {{ cat.category_name }}
     </a>
@@ -53,13 +60,17 @@
 </div>
 
 <!-- Horizontal Snap-Scroll Week Pills -->
-<div class="snap-strip animate-in stagger-2" role="navigation" aria-label="Filter by budget week">
+<div id="expenses-week-strip" class="snap-strip animate-in stagger-2" role="navigation" aria-label="Filter by budget week">
   <a class="snap-pill {% if not filter_week %}is-active{% endif %}"
+     data-week-pill=""
+     {% if not filter_week %}aria-current="true"{% endif %}
      href="{{ url_for('expenses.list_expenses_view', semester_id=active_semester.semester_id, category_id=filter_category_id or None) }}">
     All weeks
   </a>
   {% for w in weeks %}
     <a class="snap-pill {% if filter_week == w.week %}is-active{% endif %}"
+       data-week-pill="{{ w.week }}"
+       {% if filter_week == w.week %}aria-current="true"{% endif %}
        title="{{ w.label }}"
        href="{{ url_for('expenses.list_expenses_view', semester_id=active_semester.semester_id, week=w.week, category_id=filter_category_id or None) }}">
       W{{ w.week }}
@@ -68,6 +79,7 @@
 </div>
 
 <section class="panel animate-in stagger-3" aria-label="Expense history">
+  <div id="expenses-list-body" class="expenses-list-body">
   {% if expenses %}
     <ul class="list-rows">
       {% for e in expenses %}
@@ -91,9 +103,12 @@
     <div class="empty-state">
       <p class="stat-label">No purchases match these filters.</p>
       {% if filter_week or filter_category_id %}
-        <a class="btn btn-secondary btn-sm" style="margin-top:0.5rem;" href="{{ url_for('expenses.list_expenses_view', semester_id=active_semester.semester_id) }}">Clear filters</a>
+        <a class="btn btn-secondary btn-sm" style="margin-top:0.5rem;" data-clear-expenses-filters href="{{ url_for('expenses.list_expenses_view', semester_id=active_semester.semester_id) }}">Clear filters</a>
       {% endif %}
     </div>
   {% endif %}
+  </div>
 </section>
+<script id="expenses-ledger-data" type="application/json">{{ expenses_client_data | tojson }}</script>
+</div>
 {% endblock %}

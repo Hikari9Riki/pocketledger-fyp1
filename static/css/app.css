@@ -916,7 +916,7 @@ a:hover {
   text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 130ms var(--ease-standard), color 130ms var(--ease-standard), border-color 130ms var(--ease-standard), transform 90ms var(--ease-standard);
+  transition: background-color 150ms var(--ease-standard), color 150ms var(--ease-standard), border-color 150ms var(--ease-standard), transform 90ms var(--ease-standard);
 }
 
 .snap-pill:hover {
@@ -932,6 +932,25 @@ a:hover {
   background: var(--primary);
   color: #FFFFFF;
   border-color: var(--primary);
+}
+
+.expenses-list-body {
+  will-change: opacity, transform;
+}
+
+@keyframes expenses-list-swap {
+  from {
+    opacity: 0.35;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.expenses-list-body.is-swapping {
+  animation: expenses-list-swap 150ms var(--ease-standard) both;
 }
 
 /* Forms */

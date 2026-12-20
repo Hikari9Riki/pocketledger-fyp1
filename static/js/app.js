@@ -193,18 +193,241 @@
     }
   }
 
-  /* Auto-center active pill inside horizontal snap-scroll strips */
+  /* Align active pill inside horizontal snap-scroll strips without resetting scrollLeft */
   const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  document.querySelectorAll(".snap-strip").forEach((strip) => {
-    const active = strip.querySelector(".snap-pill.is-active");
-    if (active && typeof active.scrollIntoView === "function") {
-      active.scrollIntoView({
-        behavior: prefersReduced ? "auto" : "smooth",
-        inline: "center",
-        block: "nearest",
-      });
+
+  function alignStripToPill(strip, pill, smooth) {
+    if (!strip || !pill) return;
+    const stripRect = strip.getBoundingClientRect();
+    const pillRect = pill.getBoundingClientRect();
+    if (!stripRect.width || !pillRect.width) return;
+    const currentLeft = strip.scrollLeft;
+    const desiredLeft =
+      currentLeft + (pillRect.left - stripRect.left) - (stripRect.width - pillRect.width) / 2;
+    const maxScroll = Math.max(0, strip.scrollWidth - strip.clientWidth);
+    const targetLeft = Math.max(0, Math.min(maxScroll, desiredLeft));
+    if (Math.abs(targetLeft - currentLeft) < 1) return;
+    if (smooth && !prefersReduced && typeof strip.scrollTo === "function") {
+      strip.scrollTo({ left: targetLeft, behavior: "smooth" });
+    } else {
+      strip.scrollLeft = targetLeft;
     }
+  }
+
+  document.querySelectorAll(".snap-strip").forEach((strip) => {
+    alignStripToPill(strip, strip.querySelector(".snap-pill.is-active"), false);
   });
+
+  /* In-place Expenses filter controller (no full-page reload or strip scroll reset) */
+  const expFilterRoot = document.querySelector("[data-expenses-filter-root]");
+  const expDataEl = document.getElementById("expenses-ledger-data");
+  if (expFilterRoot && expDataEl) {
+    const expSemId = expFilterRoot.getAttribute("data-semester-id") || "";
+    const expBaseUrl = expFilterRoot.getAttribute("data-base-url") || "/expenses";
+    const catStrip = document.getElementById("expenses-category-strip");
+    const weekStrip = document.getElementById("expenses-week-strip");
+    const totalEl = document.getElementById("expenses-filtered-total");
+    const listBody = document.getElementById("expenses-list-body");
+
+    let allExpenses = [];
+    try {
+      allExpenses = JSON.parse(expDataEl.textContent || "[]");
+    } catch (_e) {
+      allExpenses = [];
+    }
+
+    function escHtml(v) {
+      return String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function buildFilterUrl(catId, weekNum) {
+      const params = new URLSearchParams();
+      if (expSemId) params.set("semester_id", expSemId);
+      if (catId) params.set("category_id", catId);
+      if (weekNum) params.set("week", weekNum);
+      const qs = params.toString();
+      return expBaseUrl + (qs ? "?" + qs : "");
+    }
+
+    function readFilterFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const rawWeek = params.get("week") || "";
+      const wNum = Number(rawWeek);
+      const validWeek = rawWeek && Number.isInteger(wNum) && wNum >= 1 && wNum <= 14 ? String(wNum) : "";
+      const rawCat = params.get("category_id") || "";
+      const cNum = Number(rawCat);
+      const validCat = rawCat && Number.isInteger(cNum) && cNum > 0 ? String(cNum) : "";
+      return { categoryId: validCat, week: validWeek };
+    }
+
+    const activeCatEl = catStrip ? catStrip.querySelector(".snap-pill.is-active") : null;
+    const activeWeekEl = weekStrip ? weekStrip.querySelector(".snap-pill.is-active") : null;
+    let currentCat = activeCatEl ? (activeCatEl.getAttribute("data-category-pill") || "") : "";
+    let currentWeek = activeWeekEl ? (activeWeekEl.getAttribute("data-week-pill") || "") : "";
+
+    function applyExpensesFilter(nextCat, nextWeek, options) {
+      const opts = options || {};
+      const catChanged = nextCat !== currentCat;
+      const weekChanged = nextWeek !== currentWeek;
+
+      if (!catChanged && !weekChanged && !opts.force) {
+        if (opts.alignStrip && opts.alignPill) {
+          alignStripToPill(opts.alignStrip, opts.alignPill, true);
+        }
+        return;
+      }
+
+      currentCat = nextCat;
+      currentWeek = nextWeek;
+
+      if (catStrip) {
+        let activeCatPill = null;
+        catStrip.querySelectorAll("[data-category-pill]").forEach((pill) => {
+          const val = pill.getAttribute("data-category-pill") || "";
+          const isAct = val === currentCat;
+          pill.classList.toggle("is-active", isAct);
+          if (isAct) {
+            pill.setAttribute("aria-current", "true");
+            activeCatPill = pill;
+          } else {
+            pill.removeAttribute("aria-current");
+          }
+          pill.setAttribute("href", buildFilterUrl(val, currentWeek));
+        });
+        if (catChanged || opts.alignStrip === catStrip) {
+          alignStripToPill(catStrip, activeCatPill, opts.smooth !== false);
+        }
+      }
+
+      if (weekStrip) {
+        let activeWeekPill = null;
+        weekStrip.querySelectorAll("[data-week-pill]").forEach((pill) => {
+          const val = pill.getAttribute("data-week-pill") || "";
+          const isAct = val === currentWeek;
+          pill.classList.toggle("is-active", isAct);
+          if (isAct) {
+            pill.setAttribute("aria-current", "true");
+            activeWeekPill = pill;
+          } else {
+            pill.removeAttribute("aria-current");
+          }
+          pill.setAttribute("href", buildFilterUrl(currentCat, val));
+        });
+        if (weekChanged || opts.alignStrip === weekStrip) {
+          alignStripToPill(weekStrip, activeWeekPill, opts.smooth !== false);
+        }
+      }
+
+      const filtered = allExpenses.filter((item) => {
+        if (currentCat && String(item.category_id) !== currentCat) return false;
+        if (currentWeek && String(item.week) !== currentWeek) return false;
+        return true;
+      });
+
+      const masked = sessionStorage.getItem(MASK_KEY) === "1";
+      const sumSen = filtered.reduce((acc, item) => acc + Number(item.total_sen || 0), 0);
+      const formattedTotal = formatRM(sumSen);
+      if (totalEl) {
+        totalEl.setAttribute("data-real-money", formattedTotal);
+        totalEl.textContent = masked ? "RM••••" : formattedTotal;
+      }
+
+      if (listBody) {
+        if (filtered.length) {
+          const rowsHtml = filtered
+            .map((e) => {
+              const displayAmt = masked ? "RM••••" : e.amount;
+              return (
+                '<li class="list-row">' +
+                '<a class="list-row-link" href="' + escHtml(e.href) + '">' +
+                '<span class="cat-badge" style="background:' + escHtml(e.tint) + '; color:' + escHtml(e.color) + ';" aria-hidden="true">' +
+                (e.icon_svg || "") +
+                "</span>" +
+                '<div class="list-row-body">' +
+                '<div class="list-row-title">' + escHtml(e.merchant) + "</div>" +
+                '<div class="list-row-meta">' + escHtml(e.date) + " · W" + escHtml(e.week) + " · " + escHtml(e.source) + "</div>" +
+                "</div>" +
+                '<div class="amount-right money" data-real-money="' + escHtml(e.amount) + '" style="font-weight:700;">' +
+                escHtml(displayAmt) +
+                "</div>" +
+                "</a>" +
+                "</li>"
+              );
+            })
+            .join("");
+          listBody.innerHTML = '<ul class="list-rows">' + rowsHtml + "</ul>";
+        } else {
+          const clearBtn = currentCat || currentWeek
+            ? '<a class="btn btn-secondary btn-sm" style="margin-top:0.5rem;" data-clear-expenses-filters href="' +
+              escHtml(buildFilterUrl("", "")) +
+              '">Clear filters</a>'
+            : "";
+          listBody.innerHTML =
+            '<div class="empty-state">' +
+            '<p class="stat-label">No purchases match these filters.</p>' +
+            clearBtn +
+            "</div>";
+        }
+
+        if (!prefersReduced) {
+          listBody.classList.remove("is-swapping");
+          void listBody.offsetWidth;
+          listBody.classList.add("is-swapping");
+        }
+      }
+
+      if (opts.pushHistory && window.history && typeof window.history.pushState === "function") {
+        window.history.pushState(
+          { categoryId: currentCat, week: currentWeek },
+          "",
+          buildFilterUrl(currentCat, currentWeek)
+        );
+      }
+    }
+
+    expFilterRoot.addEventListener("click", (e) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const catPill = e.target.closest("[data-category-pill]");
+      if (catPill) {
+        e.preventDefault();
+        const nextCat = catPill.getAttribute("data-category-pill") || "";
+        applyExpensesFilter(nextCat, currentWeek, {
+          pushHistory: true,
+          smooth: true,
+          alignStrip: catStrip,
+          alignPill: catPill,
+        });
+        return;
+      }
+      const weekPill = e.target.closest("[data-week-pill]");
+      if (weekPill) {
+        e.preventDefault();
+        const nextWeek = weekPill.getAttribute("data-week-pill") || "";
+        applyExpensesFilter(currentCat, nextWeek, {
+          pushHistory: true,
+          smooth: true,
+          alignStrip: weekStrip,
+          alignPill: weekPill,
+        });
+        return;
+      }
+      const clearLink = e.target.closest("[data-clear-expenses-filters]");
+      if (clearLink) {
+        e.preventDefault();
+        applyExpensesFilter("", "", { pushHistory: true, smooth: true });
+      }
+    });
+
+    window.addEventListener("popstate", () => {
+      const next = readFilterFromUrl();
+      applyExpensesFilter(next.categoryId, next.week, { pushHistory: false, smooth: true });
+    });
+  }
 
   /* Receipt Viewer Drawer (preserves form edits, zoom, page & scroll position) */
   const viewerPane = document.getElementById("receipt-viewer-pane");
