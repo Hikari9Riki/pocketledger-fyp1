@@ -1,0 +1,13 @@
+{
+  "name": "PocketLedger AI (FYP1 Flask + RapidOCR)",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0 fonts-dejavu-core && pip install -r requirements.txt && python seed_demo.py",
+  "postAttachCommand": "python app.py",
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": {
+      "label": "PocketLedger AI Flask App",
+      "onAutoForward": "openPreview"
+    }
+  }
+}

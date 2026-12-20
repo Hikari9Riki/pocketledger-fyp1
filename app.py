@@ -70,4 +70,10 @@ app = create_app()
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=8000, debug=False)
+    import os
+
+    host = os.environ.get("POCKETLEDGER_HOST") or (
+        "0.0.0.0" if os.environ.get("CODESPACES") else "127.0.0.1"
+    )
+    port = int(os.environ.get("PORT", "8000"))
+    app.run(host=host, port=port, debug=False)

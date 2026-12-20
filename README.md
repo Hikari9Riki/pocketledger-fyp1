@@ -1,5 +1,9 @@
 # PocketLedger AI — FYP1 Flask Web Prototype
 
+- **Live Web App (GitHub Pages interactive edition):** https://hikari9riki.github.io/pocketledger-fyp1/
+- **Full Python + RapidOCR + SQLite Backend in GitHub Cloud (Codespaces):** https://codespaces.new/Hikari9Riki/pocketledger-fyp1
+- **Local Server:** `http://127.0.0.1:8000` (run `python app.py`)
+
 Local, offline-capable Flask web prototype implementing the five FYP1 features specified in `E:\Project\antigravity\Project FYP 1\docs\fyp1_design\` (branch `design/v2-flask-prototype-flutter-app`).
 
 ## Features
